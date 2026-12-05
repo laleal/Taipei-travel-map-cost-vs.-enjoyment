@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Travel Map: Cost vs. Enjoyment</title>
+
+  <!-- Libraries load from a CDN, so there is nothing to install -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+  <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="page-head">
+    <h1>Travel Map: Cost vs. Enjoyment</h1>
+    <p class="subtitle">Which Taipei places are worth the money? Filter the map, compare the list, and set your own rules for what counts as cheap and enjoyable.</p>
+    <p class="sample-note">Sample places with made-up ratings. Replace <code>data/places.csv</code> with your own, then delete this line.</p>
+  </header>
+
+  <!-- Messages about the data: hidden unless something is wrong -->
+  <p id="error" class="message error" hidden></p>
+  <p id="warning" class="message warning" hidden></p>
+
+  <main class="app">
+
+    <!-- ===== Filters: filters.js fills these in ===== -->
+    <aside class="sidebar" aria-label="Filters">
+      <div class="side-head">
+        <h2>Filters</h2>
+        <button type="button" id="reset-filters" class="link-button">Reset</button>
+      </div>
+      <p id="count" class="count" aria-live="polite"></p>
+
+      <div class="group">
+        <h3>Quick views</h3>
+        <div id="quick-views" class="chips"></div>
+      </div>
+
+      <div class="group">
+        <label class="group-title" for="search">Search</label>
+        <input type="search" id="search" placeholder="Name, category or note" autocomplete="off">
+      </div>
+
+      <div class="group">
+        <h3>Verdict</h3>
+        <div id="verdict-filter" class="checks"></div>
+        <a href="#rules" class="small-link">Change what counts as cheap or enjoyable ↓</a>
+      </div>
+
+      <div class="group">
+        <h3>Category</h3>
+        <div id="category-filter" class="checks"></div>
+      </div>
+
+      <div class="group">
+        <label class="group-title" for="max-price">Max price: <output id="max-price-value" for="max-price"></output></label>
+        <input type="range" id="max-price" min="0" step="10">
+      </div>
+
+    </aside>
+
+    <!-- ===== Map: map.js ===== -->
+    <section class="map-area" aria-label="Map">
+      <div class="area-head">
+        <h2>Map</h2>
+        <div class="map-tools">
+          <span class="tool-label" id="color-by-label">Colour by</span>
+          <div id="color-by" class="segmented" role="group" aria-labelledby="color-by-label">
+            <button type="button" data-mode="category">Category</button>
+            <button type="button" data-mode="verdict">Verdict</button>
+          </div>
+          <button type="button" id="fit-map">Zoom to results</button>
+        </div>
+      </div>
+      <div id="map"></div>
+      <div id="map-legend" class="map-legend"></div>
+    </section>
+
+    <!-- ===== List of places: list.js ===== -->
+    <section class="list-area" aria-label="Places">
+      <div class="area-head">
+        <h2>Places</h2>
+        <label class="sort">Sort
+          <select id="sort">
+            <option value="verdict">Best verdict first</option>
+            <option value="enjoyment">Most enjoyable</option>
+            <option value="cheapest">Cheapest first</option>
+            <option value="priciest">Most expensive first</option>
+            <option value="name">Name (A–Z)</option>
+          </select>
+        </label>
+      </div>
+      <div class="list-scroll">
+        <ol id="place-list" class="place-list"></ol>
+      </div>
+    </section>
+  </main>
+
+  <!-- ===== Verdict rules: filters.js fills in the sliders ===== -->
+  <section id="rules" class="rules-area" aria-labelledby="rules-title">
+    <div class="rules-head">
+      <div>
+        <h2 id="rules-title">Verdict rules</h2>
+        <p class="hint">You decide what counts as cheap and what counts as enjoyable. Every verdict on the map, the list and the chart updates as you move a slider.</p>
+      </div>
+      <button type="button" id="reset-rules" class="link-button">Reset rules</button>
+    </div>
+    <div class="rules-grid">
+      <div>
+        <label class="rule-title" for="enjoyable-min">Enjoyable means at least <output id="enjoyable-min-value" for="enjoyable-min"></output></label>
+        <input type="range" id="enjoyable-min" min="1" max="5" step="0.5">
+        <p class="rule-title">Right now</p>
+        <div id="verdict-summary" class="verdict-summary" aria-live="polite"></div>
+      </div>
+      <div>
+        <p class="rule-title">Cheap means up to… <span class="hint">(free places always count as cheap)</span></p>
+        <div id="cheap-limits" class="cheap-limits"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== Chart: chart.js ===== -->
+  <section class="chart-area" aria-label="Cost against enjoyment chart">
+    <h2>Cost vs. enjoyment</h2>
+    <div id="chart-legend" class="legend"></div>
+    <div id="chart"></div>
+    <p class="note">Each dot is a place; dots that would overlap are nudged sideways so none hide. The dashed line is your "enjoyable" rule, and the small triangles on the cost axis mark each category's "cheap" limit. Hover over a dot for details, or click it to find it on the map.</p>
+  </section>
+
+  <footer class="page-foot">
+    Map data © OpenStreetMap contributors. Google Maps, Street View and Directions links open in a new tab.
+  </footer>
+
+  <div id="tooltip" role="tooltip"></div>
+
+  <!-- Our code, in this order: settings, shared helpers, the three views, the filters, then main.js, which starts everything -->
+  <script src="js/config.js"></script>
+  <script src="js/shared.js"></script>
+  <script src="js/map.js"></script>
+  <script src="js/list.js"></script>
+  <script src="js/chart.js"></script>
+  <script src="js/filters.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
