@@ -29,7 +29,6 @@ Plain HTML, CSS and JavaScript ([D3](https://d3js.org) + [Leaflet](https://leafl
 | `js/chart.js` | The D3 chart: dots, names, rule line, legend | chart person |
 | `js/filters.js` | The filter and rule controls | filters person |
 | `js/main.js` | Loads and checks the data, works out verdicts, redraws everything | |
-| `data/places.csv` | The places (sample rows: replace with ours) | data person |
 
 Giving each person their own file means fewer merge conflicts.
 
@@ -49,8 +48,6 @@ The first line must contain these columns: `name,category,lat,lon,cost_twd,enjoy
 
 Rows with a missing or invalid value are skipped, and a yellow message at the top of the page lists their line numbers.
 If a value contains a comma, put it in double quotes.
-
-After you put in your real data, delete the "Sample places with made-up ratings" line in `index.html`.
 
 ## Settings (`js/config.js`)
 
