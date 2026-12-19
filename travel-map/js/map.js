@@ -25,7 +25,7 @@ function createMarkers(places) {
   for (const d of places) {
     const marker = L.marker([d.lat, d.lon], { riseOnHover: true, keyboard: true })
       .bindTooltip(escapeHtml(d.name), { direction: "top", className: "place-tip" })
-      .bindPopup(() => describePlace(d, { streetView: true }), { maxWidth: 300, minWidth: 230 })
+      .bindPopup(() => describePlace(d, { streetView: true, edit: true }), { maxWidth: 300, minWidth: 230 })
       .on("popupopen", () => {
         if (state.selectedId !== d.id) selectPlace(d.id, "map"); // main.js
       })
@@ -37,6 +37,21 @@ function createMarkers(places) {
     markers.set(d.id, marker);
   }
 }
+
+// The data changed (add, edit, delete, import, load): make fresh markers for every place
+function replaceMarkers(places) {
+  markerLayer.clearLayers();
+  markers.clear();
+  createMarkers(places);
+}
+
+// "Edit" inside a map popup opens the edit dialog instead of clicking the map
+map.getContainer().addEventListener("click", event => {
+  const button = event.target.closest("[data-edit]");
+  if (!button) return;
+  L.DomEvent.stopPropagation(event);
+  openPlaceDialog(Number(button.dataset.edit)); // editor.js
+});
 
 function drawMap(places) {
   placesOnMap = places;

@@ -9,6 +9,28 @@ function escapeHtml(value) {
   );
 }
 
+// Dates in messages and downloaded file names
+function formatDate(date = new Date()) {
+  return date.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+}
+
+function todayStamp(date = new Date()) {
+  const pad = n => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+function clamp(value, min, max) {
+  return Math.min(max, Math.max(min, value));
+}
+
+function debounce(fn, wait) {
+  let timer;
+  return (...args) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => fn(...args), wait);
+  };
+}
+
 function formatCost(cost) {
   return cost === 0 ? "Free" : `NT$${d3.format(",")(cost)}`;
 }
@@ -94,12 +116,13 @@ function directionsUrl(d) {
   return `https://www.google.com/maps/dir/?api=1&destination=${d.lat}%2C${d.lon}&travelmode=transit`;
 }
 
-function linksHtml(d) {
+function linksHtml(d, { edit = false } = {}) {
   const link = (url, text) => `<a href="${escapeHtml(url)}" target="_blank" rel="noopener">${text}</a>`;
   return `<div class="place-links">` +
     link(googleMapsUrl(d), "Google Maps ↗") +
     link(streetViewUrl(d), "Street View ↗") +
     link(directionsUrl(d), "Directions ↗") +
+    (edit ? `<button type="button" class="link-button" data-edit="${d.id}">Edit</button>` : "") +
     `</div>`;
 }
 
@@ -114,7 +137,7 @@ function streetViewEmbedHtml(d) {
 
 // ---------- A place's details: map popups (with links) and chart tooltips (without) ----------
 
-function describePlace(d, { links = true, streetView = false } = {}) {
+function describePlace(d, { links = true, streetView = false, edit = false } = {}) {
   return `<div class="place-card">` +
     `<div class="pc-head">${symbolSvg(d.enjoyment, colorOf(d), 12)}` + // colorOf() is in main.js
       `<div><strong>${escapeHtml(d.name)}</strong><div class="pc-sub">${escapeHtml(d.category)}</div></div>` +
@@ -127,6 +150,6 @@ function describePlace(d, { links = true, streetView = false } = {}) {
     `</div>` +
     (d.note ? `<p class="pc-note">${escapeHtml(d.note)}</p>` : "") +
     (streetView ? streetViewEmbedHtml(d) : "") +
-    (links ? linksHtml(d) : "") +
+    (links ? linksHtml(d, { edit }) : "") +
     `</div>`;
 }

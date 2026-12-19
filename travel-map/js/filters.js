@@ -11,6 +11,11 @@ const QUICK_VIEWS = [
 ];
 
 function buildFilters() {
+  // Clear the parts that depend on the data, so this can run again after an import
+  for (const id of ["#quick-views", "#verdict-filter", "#category-filter", "#cheap-limits"]) {
+    d3.select(id).selectAll("*").remove();
+  }
+
   // Quick views
   d3.select("#quick-views")
     .selectAll("button")
@@ -23,12 +28,14 @@ function buildFilters() {
       Object.assign(state, defaultFilters()); // main.js
       view.apply(state);
       update();
+      saveSoon(); // main.js
     });
 
   // Search
   d3.select("#search").on("input", function () {
     state.search = this.value;
     update();
+    saveSoon(); // main.js
   });
 
   // Verdict checkboxes
@@ -42,6 +49,7 @@ function buildFilters() {
     .on("change", function (event, v) {
       toggleInSet(state.verdicts, v.key, this.checked);
       update();
+      saveSoon(); // main.js
     });
   verdictRows.append("span").attr("class", "swatch").style("background", v => v.color);
   const verdictText = verdictRows.append("span").attr("class", "check-text");
@@ -60,6 +68,7 @@ function buildFilters() {
     .on("change", function (event, category) {
       toggleInSet(state.categories, category, this.checked);
       update();
+      saveSoon(); // main.js
     });
   categoryRows.append("span").attr("class", "swatch").style("background", c => categoryColor(c));
   categoryRows.append("span").attr("class", "check-text").text(c => c);
@@ -71,12 +80,14 @@ function buildFilters() {
     .on("input", function () {
       state.maxPrice = Number(this.value);
       update();
+      saveSoon(); // main.js
     });
 
   // Verdict rules: what counts as enjoyable...
   d3.select("#enjoyable-min").on("input", function () {
     state.enjoyableMin = Number(this.value);
     update();
+    saveSoon(); // main.js: remember the rule in this browser
   });
 
   // ...and what counts as cheap, one slider per category
@@ -98,18 +109,29 @@ function buildFilters() {
     .on("input", function (event, category) {
       state.cheapLimits[category] = Number(this.value);
       update();
+      saveSoon(); // main.js
     });
 
   // Colour by category or verdict (the switch above the map)
   d3.selectAll("#color-by button").on("click", function () {
     state.colorBy = this.dataset.mode;
     update();
+    saveSoon(); // main.js
   });
 
   // Sorting the list
   d3.select("#sort").on("change", function () {
     state.sortBy = this.value;
     update();
+    saveSoon(); // main.js
+  });
+
+  // Chart: show only the top N places (blank = all)
+  d3.select("#chart-top-n").on("input", function () {
+    const n = Number(this.value);
+    state.chartTopN = Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+    drawChart(allPlaces, visiblePlaces()); // chart.js, main.js
+    saveSoon(); // main.js
   });
 
   // Reset buttons
@@ -118,6 +140,7 @@ function buildFilters() {
     state.enjoyableMin = CONFIG.enjoyableMin;
     state.cheapLimits = defaultCheapLimits(); // main.js
     update();
+    saveSoon(); // main.js
   });
 }
 
@@ -162,6 +185,7 @@ function syncControls(counts) {
   });
 
   d3.select("#sort").property("value", state.sortBy);
+  d3.select("#chart-top-n").property("value", state.chartTopN > 0 ? state.chartTopN : "");
 }
 
 // Which quick view (if any) matches the current filters
@@ -180,6 +204,7 @@ function activeQuickView() {
 function resetFilters() {
   Object.assign(state, defaultFilters());
   update();
+  saveSoon(); // main.js
 }
 
 function toggleInSet(set, value, on) {

@@ -15,11 +15,23 @@ function verdictRank(d) {
 
 const listElement = document.getElementById("place-list");
 
+// Used by the list and by the chart's Top N view
+function sortedPlaces(places) {
+  return [...places].sort(SORTS[state.sortBy] || SORTS.verdict);
+}
+
 // On phones the list shows this many places, with a "Show all" button (see style.css)
 const PHONE_LIST_LIMIT = 8;
 let listExpanded = false;
 
 function drawList(places) {
+  if (allPlaces.length === 0) { // main.js
+    listElement.innerHTML =
+      `<li class="empty">No places yet.<br>` +
+      `<button type="button" class="link-button" data-action="add">Add a place</button> or ` +
+      `<button type="button" class="link-button" data-action="import">import a file</button>.</li>`;
+    return;
+  }
   if (places.length === 0) {
     listElement.innerHTML =
       `<li class="empty">No places match these filters.<br>` +
@@ -27,7 +39,7 @@ function drawList(places) {
     return;
   }
 
-  const sorted = [...places].sort(SORTS[state.sortBy] || SORTS.verdict);
+  const sorted = sortedPlaces(places);
 
   listElement.classList.toggle("collapsed", !listExpanded);
   const moreButton = sorted.length > PHONE_LIST_LIMIT
@@ -47,7 +59,7 @@ function drawList(places) {
           `<span class="stars" title="${enjoymentText(d.enjoyment)}">${starsText(d.enjoyment)}</span>` +
           verdictBadge(d.verdict) + `</div>` +
         (d.note ? `<p class="place-note">${escapeHtml(d.note)}</p>` : "") +
-        linksHtml(d) +
+        linksHtml(d, { edit: true }) +
       `</div>` +
     `</li>`;
   }).join("") + moreButton;
@@ -55,11 +67,24 @@ function drawList(places) {
 
 // Clicks, keys and hovering are handled once for the whole list
 listElement.addEventListener("click", event => {
+  const editButton = event.target.closest("[data-edit]");
+  if (editButton) {
+    openPlaceDialog(Number(editButton.dataset.edit)); // editor.js
+    return;
+  }
   if (event.target.closest("a")) return; // links open Google Maps; don't select
 
   const action = event.target.closest("[data-action]")?.dataset.action;
   if (action === "reset") {
     resetFilters(); // filters.js
+    return;
+  }
+  if (action === "add") {
+    openPlaceDialog(); // editor.js
+    return;
+  }
+  if (action === "import") {
+    openImportDialog(); // import.js
     return;
   }
   if (action === "more" || action === "less") {

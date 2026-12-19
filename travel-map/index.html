@@ -4,19 +4,35 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Travel Map: Cost vs. Enjoyment</title>
+  <link rel="icon" href="data:,">
 
   <!-- Libraries load from a CDN, so there is nothing to install -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
   <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+  <!-- Optional: PNG image export and share-link compression. The app still works if these fail. -->
+  <script src="https://cdn.jsdelivr.net/npm/html-to-image@1.11.13/dist/html-to-image.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/lz-string@1.5.0/libs/lz-string.min.js"></script>
 
-  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/style.css?v=2">
 </head>
 <body>
   <header class="page-head">
     <h1>Travel Map: Cost vs. Enjoyment</h1>
     <p class="subtitle">Which Taipei places are worth the money? Filter the map, compare the list, and set your own rules for what counts as cheap and enjoyable.</p>
   </header>
+
+  <!-- Your data: add, import, save and share -->
+  <div class="toolbar" aria-label="Your data">
+    <button type="button" id="add-place" class="primary">+ Add a place</button>
+    <button type="button" id="import-data">Import</button>
+    <button type="button" id="save-share">Save &amp; share</button>
+    <button type="button" id="help">Help</button>
+    <span id="data-status" class="data-status" aria-live="polite"></span>
+  </div>
+
+  <!-- Important notices (shared map, browser storage problems) -->
+  <div id="notice" class="notice" role="status" hidden></div>
 
   <!-- Messages about the data: hidden unless something is wrong -->
   <p id="error" class="message error" hidden></p>
@@ -57,7 +73,6 @@
         <label class="group-title" for="max-price">Max price: <output id="max-price-value" for="max-price"></output></label>
         <input type="range" id="max-price" min="0" step="10">
       </div>
-
     </aside>
 
     <!-- ===== Map: map.js ===== -->
@@ -72,6 +87,11 @@
           </div>
           <button type="button" id="fit-map">Zoom to results</button>
         </div>
+      </div>
+      <!-- Shown only in the downloaded map image -->
+      <div class="export-only map-export-head">
+        <strong>Taipei Travel Map: Cost vs. Enjoyment</strong>
+        <span id="map-export-date"></span>
       </div>
       <div id="map"></div>
       <div id="map-legend" class="map-legend"></div>
@@ -122,10 +142,14 @@
 
   <!-- ===== Chart: chart.js ===== -->
   <section class="chart-area" aria-label="Cost against enjoyment chart">
-    <h2>Cost vs. enjoyment</h2>
+    <div class="chart-head">
+      <h2>Cost vs. enjoyment</h2>
+      <label class="top-n">Top <input type="number" id="chart-top-n" min="1" step="1" inputmode="numeric" placeholder="All"> places</label>
+    </div>
     <div id="chart-legend" class="legend"></div>
     <div id="chart"></div>
-    <p class="note">Each dot is a place; dots that would overlap are nudged sideways so none hide. The dashed line is your "enjoyable" rule, and the small triangles on the cost axis mark each category's "cheap" limit. Hover over a dot for details, or click it to find it on the map.</p>
+    <p class="note">Each dot is a place; dots that would overlap are nudged sideways so none hide. The dashed line is your "enjoyable" rule, and the small triangles on the cost axis mark each category's "cheap" limit. Hover over a dot for details, or click it to find it on the map. Use “Top N” to focus the chart; the image download uses this view.</p>
+    <p class="export-only chart-export-foot" id="chart-export-caption"></p>
   </section>
 
   <footer class="page-foot">
@@ -133,14 +157,222 @@
   </footer>
 
   <div id="tooltip" role="tooltip"></div>
+  <div id="toast" role="status" aria-live="polite"></div>
 
-  <!-- Our code, in this order: settings, shared helpers, the three views, the filters, then main.js, which starts everything -->
+  <!-- ===== First-use reminder / Help: welcome.js ===== -->
+  <dialog id="welcome-dialog" class="dialog" aria-labelledby="welcome-title">
+    <div class="dialog-card">
+      <div class="dialog-head">
+        <h2 id="welcome-title">Welcome to your Taipei travel map</h2>
+        <button type="button" class="icon-button" data-close-dialog aria-label="Close">×</button>
+      </div>
+      <div class="dialog-body">
+        <p>Use the map, list and chart to compare places by cost and enjoyment. You can change the verdict rules, add your own places, and save or share what you find.</p>
+        <div class="callout">
+          <strong>Your work is saved in this browser only.</strong>
+          <p>It is not uploaded to a server. Clearing your browser data or switching devices will lose it. Download a copy or copy a share link before you leave.</p>
+        </div>
+        <ul class="welcome-list">
+          <li><strong>Add a place:</strong> type the details, pick the location on a small map, or search an address.</li>
+          <li><strong>Import:</strong> upload a CSV/JSON file, or paste rows from a spreadsheet.</li>
+          <li><strong>Save &amp; share:</strong> download CSV, a project file, map/chart images, or a share link.</li>
+        </ul>
+        <p class="hint" id="welcome-geocode-note">Address search uses OpenStreetMap's Nominatim service. It is rate-limited and needs internet.</p>
+      </div>
+      <div class="dialog-actions">
+        <button type="button" id="welcome-add">Add a place</button>
+        <button type="button" id="welcome-import">Import</button>
+        <button type="button" id="welcome-save">Save a copy</button>
+        <button type="button" class="primary" data-close-dialog>Start exploring</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- ===== Add / edit a place: editor.js ===== -->
+  <dialog id="place-dialog" class="dialog" aria-labelledby="place-dialog-title">
+    <form id="place-form" class="dialog-card" novalidate>
+      <div class="dialog-head">
+        <h2 id="place-dialog-title">Add a place</h2>
+        <button type="button" class="icon-button" data-close-dialog aria-label="Close">×</button>
+      </div>
+      <div class="dialog-body">
+        <div class="form-grid">
+          <div class="field">
+            <label for="place-name">Name</label>
+            <input id="place-name" type="text" autocomplete="off" required>
+          </div>
+          <div class="field">
+            <label for="place-category">Category</label>
+            <input id="place-category" type="text" list="category-options" autocomplete="off" required>
+            <datalist id="category-options"></datalist>
+          </div>
+          <div class="field">
+            <label for="place-cost">Cost (NT$)</label>
+            <input id="place-cost" type="number" min="0" step="1" inputmode="numeric" required>
+          </div>
+          <div class="field">
+            <label for="place-enjoyment">Enjoyment</label>
+            <div class="range-row">
+              <input id="place-enjoyment" type="range" min="1" max="5" step="0.5" value="3">
+              <output id="place-enjoyment-value" for="place-enjoyment"></output>
+            </div>
+          </div>
+          <div class="field field-wide">
+            <label for="place-note">Note (optional)</label>
+            <textarea id="place-note" rows="2" placeholder="A short tip for visitors"></textarea>
+          </div>
+          <div class="field field-wide">
+            <label for="place-maps-url">Google Maps link (optional)</label>
+            <input id="place-maps-url" type="url" placeholder="https://maps.app.goo.gl/…">
+          </div>
+          <div class="field">
+            <label for="place-lat">Latitude</label>
+            <input id="place-lat" type="number" step="any" min="-90" max="90" inputmode="decimal" required>
+          </div>
+          <div class="field">
+            <label for="place-lon">Longitude</label>
+            <input id="place-lon" type="number" step="any" min="-180" max="180" inputmode="decimal" required>
+          </div>
+          <div class="field field-wide" id="geocode-field">
+            <label for="place-search">Search an address (optional)</label>
+            <div class="inline-row">
+              <input id="place-search" type="search" autocomplete="off" placeholder="e.g. Raohe Night Market, Taipei">
+              <button type="button" id="place-search-button">Search</button>
+            </div>
+            <p class="hint" id="geocode-notice"></p>
+            <p class="hint" id="place-search-message" aria-live="polite"></p>
+          </div>
+          <div class="field field-wide">
+            <label for="place-link">Paste a full Google Maps link</label>
+            <div class="inline-row">
+              <input id="place-link" type="text" autocomplete="off" placeholder="https://www.google.com/maps/place/…/@25.0339,121.5645,17z">
+              <button type="button" id="place-link-button">Use link</button>
+            </div>
+            <p class="hint" id="place-link-message" aria-live="polite">We'll pull the latitude and longitude from the link. Short maps.app.goo.gl links don't include them — use the map or search for those.</p>
+          </div>
+          <div class="field field-wide">
+            <span class="field-label">Pick on the map</span>
+            <div id="pick-map" class="pick-map" aria-label="Map for choosing the place location"></div>
+            <p class="hint">Click the map or drag the pin to set the location.</p>
+          </div>
+        </div>
+        <p id="place-error" class="message error" hidden></p>
+      </div>
+      <div class="dialog-actions">
+        <button type="button" id="place-delete" class="danger" hidden>Delete</button>
+        <span class="spacer"></span>
+        <button type="button" data-close-dialog>Cancel</button>
+        <button type="submit" class="primary" id="place-save">Add place</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- ===== Import places: import.js ===== -->
+  <dialog id="import-dialog" class="dialog" aria-labelledby="import-title">
+    <div class="dialog-card">
+      <div class="dialog-head">
+        <h2 id="import-title">Import places</h2>
+        <button type="button" class="icon-button" data-close-dialog aria-label="Close">×</button>
+      </div>
+      <div class="dialog-body">
+        <p>Upload a CSV or JSON file, or paste rows copied from a spreadsheet.</p>
+
+        <div id="import-drop" class="import-drop">
+          <input type="file" id="import-file" accept=".csv,.json,.tsv,.txt">
+          <p>Drag a file here, or choose a file above.</p>
+        </div>
+
+        <div class="field">
+          <label for="import-paste">Or paste from a spreadsheet</label>
+          <textarea id="import-paste" rows="5" placeholder="name,category,lat,lon,cost_twd,enjoyment,note&#10;Raohe Night Market,Food,25.0510,121.5775,250,5,Pepper buns"></textarea>
+          <div class="inline-row">
+            <button type="button" id="import-parse">Preview pasted rows</button>
+          </div>
+        </div>
+
+        <p class="hint">Columns: name, category, lat, lon, cost_twd, enjoyment, note (optional), maps_url (optional). A header row is recommended but not required. JSON can be a list of places or an object with a "places" list.</p>
+        <p id="import-error" class="message error" hidden></p>
+        <div id="import-preview" class="import-preview" hidden></div>
+      </div>
+      <div class="dialog-actions">
+        <button type="button" data-close-dialog>Cancel</button>
+        <button type="button" id="import-add" disabled>Add to current places</button>
+        <button type="button" id="import-replace" class="primary" disabled>Replace current places</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- ===== Save and share: save.js ===== -->
+  <dialog id="save-dialog" class="dialog" aria-labelledby="save-title">
+    <div class="dialog-card">
+      <div class="dialog-head">
+        <h2 id="save-title">Save &amp; share</h2>
+        <button type="button" class="icon-button" data-close-dialog aria-label="Close">×</button>
+      </div>
+      <div class="dialog-body">
+        <section class="save-section">
+          <h3>Spreadsheet (CSV)</h3>
+          <p>Download your places as a CSV file you can open in Excel or Google Sheets.</p>
+          <div class="radio-row">
+            <label><input type="radio" name="csv-scope" value="all" checked> All current places</label>
+            <label><input type="radio" name="csv-scope" value="visible"> Only the places currently shown</label>
+          </div>
+          <button type="button" id="download-csv" class="primary">Download CSV</button>
+        </section>
+
+        <section class="save-section">
+          <h3>Project file (JSON)</h3>
+          <p>Save your places, rules and view in one file. Import it later to restore everything.</p>
+          <button type="button" id="download-project">Download project</button>
+        </section>
+
+        <section class="save-section">
+          <h3>Images</h3>
+          <p>Download a picture of the map or the chart. The chart shows the Top N places set above it.</p>
+          <div class="button-row">
+            <button type="button" id="download-map-image">Map image (PNG)</button>
+            <button type="button" id="download-chart-image">Chart image (PNG)</button>
+          </div>
+        </section>
+
+        <section class="save-section">
+          <h3>Share link</h3>
+          <p>Anyone with the link can open this map with your places and rules. No account needed.</p>
+          <div class="share-row">
+            <input id="share-url" type="text" readonly placeholder="Click below to create a link">
+            <button type="button" id="copy-share-link">Copy link</button>
+          </div>
+          <p id="share-warning" class="hint" hidden></p>
+        </section>
+
+        <section class="save-section danger-zone">
+          <h3>Reset</h3>
+          <p>These replace the places saved in this browser.</p>
+          <div class="button-row">
+            <button type="button" id="load-demo">Load demo data</button>
+            <button type="button" id="start-empty">Start empty</button>
+          </div>
+        </section>
+      </div>
+      <div class="dialog-actions">
+        <button type="button" data-close-dialog>Close</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Our code, in this order: settings, helpers, storage, the three views, controls,
+       the dialogs, then main.js, which starts everything -->
   <script src="js/config.js"></script>
   <script src="js/shared.js"></script>
+  <script src="js/store.js"></script>
   <script src="js/map.js"></script>
   <script src="js/list.js"></script>
   <script src="js/chart.js"></script>
   <script src="js/filters.js"></script>
+  <script src="js/editor.js"></script>
+  <script src="js/import.js"></script>
+  <script src="js/save.js"></script>
+  <script src="js/welcome.js"></script>
   <script src="js/main.js"></script>
 </body>
 </html>

@@ -36,5 +36,25 @@ const CONFIG = {
   // Optional: a Google "Maps Embed API" key shows a Street View picture inside each map popup.
   // Leave it empty to show only the "Street View" link (no key needed).
   // If you add a key, restrict it to your website's address in Google Cloud, because this file is public.
-  googleEmbedKey: ""
+  googleEmbedKey: "",
+
+  // ---------- Saving and sharing ----------
+  // Saved data lives in the visitor's browser under these localStorage keys.
+  // Change the version (v1) if the saved format ever changes.
+  storageKey: "travel-map:v1",
+  welcomeKey: "travel-map:welcome-seen",
+  // Share links longer than this get a warning (some chat apps cut long links off).
+  maxShareUrlLength: 8000,
+  // PNG export sharpness: 2 = retina (crisper, bigger file), 1 = smaller file.
+  imagePixelRatio: 2,
+
+  // ---------- Address search (optional) ----------
+  // Uses OpenStreetMap's Nominatim service: free, no key, but rate-limited and online-only.
+  // To remove address search completely, set enabled: false (the rest of the app is unaffected).
+  geocode: {
+    enabled: true,
+    url: "https://nominatim.openstreetmap.org/search",
+    minIntervalMs: 1000,
+    notice: "Address search uses OpenStreetMap's Nominatim service. It is rate-limited and needs internet."
+  }
 };
