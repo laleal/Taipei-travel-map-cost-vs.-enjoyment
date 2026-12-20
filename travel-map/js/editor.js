@@ -5,6 +5,7 @@ let pickMap = null;
 let pickBasemap = null;
 let pickMarker = null;
 let lastGeocodeAt = 0;
+let placeErrorKey = null; // message key for the error shown under the place form
 
 const placeDialog = document.getElementById("place-dialog");
 const placeForm = document.getElementById("place-form");
@@ -45,6 +46,8 @@ function refreshPlaceDialogLabels() {
   document.getElementById("place-save").textContent = t(editing ? "editor.saveChanges" : "editor.addPlace");
   const linkMessage = document.getElementById("place-link-message");
   if (!linkMessage.dataset.custom) linkMessage.textContent = t("editor.linkHint");
+  const error = document.getElementById("place-error");
+  if (placeErrorKey && !error.hidden) error.textContent = t(placeErrorKey);
 }
 
 // ---------- The small map inside the dialog ----------
@@ -90,6 +93,7 @@ function openPlaceDialog(id = null) {
   const place = id == null ? null : allPlaces.find(d => d.id === id);
   const linkMessage = document.getElementById("place-link-message");
   delete linkMessage.dataset.custom;
+  placeErrorKey = null;
 
   refreshPlaceDialogLabels();
   document.getElementById("place-delete").hidden = !place;
@@ -148,14 +152,15 @@ function readPlaceForm() {
   };
 }
 
+// Returns the message key for the first problem, or "" when the place is valid.
 function validatePlace(data) {
-  if (!data.name) return t("editor.errorName");
-  if (!data.category) return t("editor.errorCategory");
-  if (!Number.isFinite(data.cost_twd) || data.cost_twd < 0) return t("editor.errorCost");
-  if (!Number.isFinite(data.enjoyment) || data.enjoyment < 1 || data.enjoyment > 5) return t("editor.errorEnjoyment");
-  if (!Number.isFinite(data.lat) || Math.abs(data.lat) > 90) return t("editor.errorLat");
-  if (!Number.isFinite(data.lon) || Math.abs(data.lon) > 180) return t("editor.errorLon");
-  if (data.maps_url && !/^https:\/\//i.test(data.maps_url)) return t("editor.errorMapsUrl");
+  if (!data.name) return "editor.errorName";
+  if (!data.category) return "editor.errorCategory";
+  if (!Number.isFinite(data.cost_twd) || data.cost_twd < 0) return "editor.errorCost";
+  if (!Number.isFinite(data.enjoyment) || data.enjoyment < 1 || data.enjoyment > 5) return "editor.errorEnjoyment";
+  if (!Number.isFinite(data.lat) || Math.abs(data.lat) > 90) return "editor.errorLat";
+  if (!Number.isFinite(data.lon) || Math.abs(data.lon) > 180) return "editor.errorLon";
+  if (data.maps_url && !/^https:\/\//i.test(data.maps_url)) return "editor.errorMapsUrl";
   return "";
 }
 
@@ -259,13 +264,15 @@ document.getElementById("place-search").addEventListener("keydown", event => {
 placeForm.addEventListener("submit", event => {
   event.preventDefault();
   const data = readPlaceForm();
-  const error = validatePlace(data);
-  if (error) {
+  const errorKey = validatePlace(data);
+  if (errorKey) {
+    placeErrorKey = errorKey;
     const box = document.getElementById("place-error");
     box.hidden = false;
-    box.textContent = error;
+    box.textContent = t(errorKey);
     return;
   }
+  placeErrorKey = null;
   if (editingId == null) addPlace(data);   // main.js
   else updatePlace(editingId, data);       // main.js
   placeDialog.close();

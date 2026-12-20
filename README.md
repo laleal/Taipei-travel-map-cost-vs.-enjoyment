@@ -52,7 +52,9 @@ click **Commit & Push** — the site updates about a minute later.
 
 - **Map symbols** at a glance: **size = price** (bigger costs more, with a sensible size
   cap), **fill level = enjoyment** (5/5 is a full circle) and **colour = category or
-  verdict**. A soft **green halo** marks cheaper places and very expensive places are
+  verdict**. Category colours are chosen to be easy to tell apart: Food orange,
+  Sightseeing golden yellow, Nature green, Museum purple, Culture blue and Shopping pink.
+  A soft **green halo** marks cheaper places and very expensive places are
   **faded**; the legend under the map shows the current price cut-offs.
 - **Four verdicts** for every place: *Great value* (cheap and enjoyable), *Worth the
   splurge* (pricey but enjoyable), *Only if nearby* (cheap but less enjoyable) and *Skip
@@ -137,7 +139,7 @@ click **Commit & Push** — the site updates about a minute later.
 |---|---|---|
 | `index.html` | Page layout and dialogs; loads the libraries and scripts in order | anyone |
 | `css/style.css` | Colours, spacing, fonts, dialogs, phone layout, light/dark variables | anyone |
-| `js/config.js` | **Settings**: language/theme keys, map, verdicts, rules, Google options, storage, exports, address search | anyone |
+| `js/config.js` | **Settings**: language/theme keys, map, verdicts, category colours, rules, Google options, storage, exports, address search | anyone |
 | `js/i18n.js` | Tiny translation layer: `I18N.add`, `detect`, `init`, `t`, `applyStatic` | |
 | `js/locales/en.js`, `js/locales/zh-Hant.js` | Message catalogues (one file per language) | translators |
 | `js/theme.js` | Light/dark mode: follows the system until the visitor chooses | |
@@ -198,7 +200,8 @@ spreadsheet and click **Preview pasted rows**.
   restores them from a project file); category colours for categories that still exist stay
   stable and new categories get unused colours. Add appends the new places, keeps your
   rules, filters, view and existing colours, and checks the filters for any new categories
-  so the new places are visible.
+  so the new places are visible. Category colours that were picked automatically before the
+  palette change are moved to the new defaults; custom colours are kept.
 - Imported places receive fresh numeric IDs; `id` values in imported files are not trusted.
 - If the import dialog is open while the language changes, its preview and error messages
   are re-rendered in the new language.
@@ -213,6 +216,12 @@ spreadsheet and click **Preview pasted rows**.
 - `verdicts`: change the verdict labels, hints or colours (keep the `key`s: `great`,
   `splurge`, `nearby`, `skip`). The visible labels and hints come from the locale files
   (`verdict.<key>.label` / `.hint`), with these values as fallback.
+- `defaultCategoryColors`: colours used the first time each category appears — Food orange
+  (`#e8590c`), Sightseeing golden yellow (`#d4a106`), Nature green (`#2f9e44`), Museum purple
+  (`#7048e8`), Culture blue (`#2f6fed`) and Shopping pink (`#db2777`). Categories not listed
+  get the next unused colour from `CATEGORY_PALETTE` in `main.js`. Saved maps and share
+  links still override these, except that colours auto-assigned from the old palette are
+  migrated to the new defaults once; custom colours are untouched.
 - **Map:** `mapStyle` (OpenFreeMap style URL), `mapLabelFields` (per-language label
   expression for vector tiles), `mapAttribution` (credit line for vector tiles), `tileUrl`
   and `tileAttribution` (OpenStreetMap raster fallback; keep the credit visible),
@@ -404,10 +413,14 @@ GitHub account, Pages needs the repository to be **public**.
 3. Download map and chart PNGs in both themes; confirm background, captions and map tiles
    are present.
 4. Check symbol halo/fade in map, list, popup and legend; check the legend price cut-offs
-   change with the data.
-5. Import valid, partly invalid and malformed data; check preview, skipped-row details and
+   change with the data. Check the category colours are easy to tell apart in the map,
+   list, chart and legend (Food orange, Sightseeing yellow, Nature green, Museum purple).
+5. Submit the Add place dialog with missing fields: the error should appear beside the
+   Cancel/Add place buttons without scrolling (and on its own line at phone width), and
+   should switch language with the rest of the dialog.
+6. Import valid, partly invalid and malformed data; check preview, skipped-row details and
    Replace/Add.
-6. Open a share link (fresh load) with and without saved data; check notice, Save and
+7. Open a share link (fresh load) with and without saved data; check notice, Save and
    Discard; try a damaged link.
-7. Block the CDN for MapLibre (or disable WebGL) and confirm the raster map and its
+8. Block the CDN for MapLibre (or disable WebGL) and confirm the raster map and its
    attribution still load. Resize to phone width (~390 px) and check for sideways scrolling.

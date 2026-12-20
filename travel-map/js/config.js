@@ -28,6 +28,19 @@ const CONFIG = {
     { key: "skip",    label: "Skip it",           hint: "Pricey and less enjoyable", color: "#d1453b" }
   ],
 
+  // ---------- Category colours ----------
+  // Used the first time a category appears (and for older saved maps that still carry an
+  // automatically assigned colour). Categories not listed here get unused colours from the
+  // palette in main.js. Project files and share links can still override these colours.
+  defaultCategoryColors: {
+    Culture: "#2f6fed",     // blue
+    Food: "#e8590c",        // orange
+    Museum: "#7048e8",      // purple
+    Nature: "#2f9e44",      // green
+    Shopping: "#db2777",    // pink
+    Sightseeing: "#d4a106"  // golden yellow
+  },
+
   // ---------- Map ----------
   // Main map: OpenFreeMap vector tiles are free, need no API key, and let labels follow the
   // language switch (no Chinese labels when English is selected). If MapLibre or WebGL is

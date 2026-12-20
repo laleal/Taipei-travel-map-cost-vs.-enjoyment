@@ -721,6 +721,12 @@ dialog.dialog::backdrop { background: var(--backdrop); }
   border-top: 1px solid var(--line);
 }
 .dialog-actions .spacer { flex: 1; }
+.dialog-actions .message {
+  width: auto; /* overrides the page-wide .message width so it can sit beside the buttons */
+  margin: 0;
+  flex: 0 1 auto;
+  min-width: 0;
+}
 .icon-button {
   border: 0;
   background: none;
@@ -927,6 +933,7 @@ dialog.dialog::backdrop { background: var(--backdrop); }
   .pick-map { height: 180px; }
   dialog.dialog { width: calc(100% - 12px); max-height: 94vh; }
   .dialog-head, .dialog-body, .dialog-actions { padding-left: 14px; padding-right: 14px; }
+  .dialog-actions .message { flex-basis: 100%; }
 }
 
 @media (max-width: 520px) {

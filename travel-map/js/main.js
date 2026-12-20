@@ -152,10 +152,14 @@ function showHover(id, on) {
 // ---------- Reading, checking and tidying place data ----------
 
 const BUNDLE_VERSION = 1;
+// Fallback colours for categories that have no entry in CONFIG.defaultCategoryColors.
 const CATEGORY_PALETTE = [
   "#2f6fed", "#0f9d8a", "#d97706", "#8b5cf6", "#db2777", "#059669",
   "#dc2626", "#0891b2", "#65a30d", "#7c3aed", "#b45309", "#e11d48"
 ];
+// Colours this app assigned automatically before the palette change. Saved maps that still
+// use one of them move to the new default for their category; custom colours stay untouched.
+const OLD_AUTO_COLORS = new Set(CATEGORY_PALETTE);
 
 function toNumber(value) {
   if (typeof value === "number") return value;
@@ -250,10 +254,20 @@ function assignIds(rows, preserveIds = false) {
 }
 
 // Categories keep their colour when new categories are added
-function nextCategoryColor(assigned) {
+function nextCategoryColor(category, assigned) {
   const used = new Set(Object.values(assigned));
+  const preferred = CONFIG.defaultCategoryColors && CONFIG.defaultCategoryColors[category];
+  if (preferred && !used.has(preferred)) return preferred;
   return CATEGORY_PALETTE.find(color => !used.has(color)) ||
     d3.hsl((Object.keys(assigned).length * 137.508) % 360, 0.58, 0.46).formatHex();
+}
+
+// Older saved maps stored the colours the app picked automatically. Move those to the new
+// defaults once, so returning visitors see the same palette as new visitors.
+function migrateCategoryColor(category, color) {
+  const preferred = CONFIG.defaultCategoryColors && CONFIG.defaultCategoryColors[category];
+  if (!preferred || typeof color !== "string") return color;
+  return OLD_AUTO_COLORS.has(color.trim().toLowerCase()) ? preferred : color;
 }
 
 function syncCategoryColors({ reset = false, preferred = null } = {}) {
@@ -272,11 +286,11 @@ function syncCategoryColors({ reset = false, preferred = null } = {}) {
   // Keep the colours of existing categories first, then give new categories unused colours
   const next = {};
   for (const category of categories) {
-    const candidate = wanted[category];
+    const candidate = wanted[category] && migrateCategoryColor(category, wanted[category]);
     if (candidate && !Object.values(next).includes(candidate)) next[category] = candidate;
   }
   for (const category of categories) {
-    if (!next[category]) next[category] = nextCategoryColor(next);
+    if (!next[category]) next[category] = nextCategoryColor(category, next);
   }
   categoryColors = next;
   categoryColor = category => categoryColors[category] || "#888";
