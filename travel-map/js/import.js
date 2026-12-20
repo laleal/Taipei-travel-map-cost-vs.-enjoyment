@@ -1,6 +1,7 @@
 // import.js: reads CSV/TSV/JSON files or pasted spreadsheet rows, and runs the Import dialog.
 
 let pendingImport = null;
+let importError = null; // function returning the error text, so it can follow a language change
 
 // ---------- Making imported columns friendlier ----------
 
@@ -36,7 +37,7 @@ function parseJsonImport(text) {
   try {
     data = JSON.parse(text);
   } catch {
-    throw new Error("That JSON file could not be read. Check for a missing comma or bracket.");
+    throw importProblem("import.errorJson");
   }
 
   let rows;
@@ -49,7 +50,7 @@ function parseJsonImport(text) {
   } else if (data && typeof data === "object") {
     rows = [data];
   } else {
-    throw new Error('The JSON should be a list of places, or an object with a "places" list.');
+    throw importProblem("import.errorJsonShape");
   }
 
   const { valid, skipped } = validateRows(rows); // main.js
@@ -81,9 +82,16 @@ function parseDelimitedImport(text) {
   return { rows: valid, skipped, meta: {} };
 }
 
+// An error whose message can be translated again when the language changes
+function importProblem(key) {
+  const error = new Error(t(key));
+  error.key = key;
+  return error;
+}
+
 function parseImportText(text) {
   const clean = text.replace(/^\uFEFF/, "").trim();
-  if (!clean) throw new Error("There is nothing to import.");
+  if (!clean) throw importProblem("import.errorEmpty");
   if (clean.startsWith("[") || clean.startsWith("{")) return parseJsonImport(clean);
   return parseDelimitedImport(clean);
 }
@@ -92,6 +100,7 @@ function parseImportText(text) {
 
 function openImportDialog() {
   pendingImport = null;
+  importError = null;
   document.getElementById("import-preview").hidden = true;
   document.getElementById("import-preview").innerHTML = "";
   document.getElementById("import-error").hidden = true;
@@ -104,9 +113,10 @@ function openImportDialog() {
 
 function showImportError(message) {
   pendingImport = null;
+  importError = () => (typeof message === "function" ? message() : message);
   const error = document.getElementById("import-error");
   error.hidden = false;
-  error.textContent = message;
+  error.textContent = importError();
   document.getElementById("import-preview").hidden = true;
   document.getElementById("import-add").disabled = true;
   document.getElementById("import-replace").disabled = true;
@@ -114,37 +124,53 @@ function showImportError(message) {
 
 function renderImportPreview(result) {
   pendingImport = result;
+  importError = null;
   document.getElementById("import-error").hidden = true;
 
   const preview = document.getElementById("import-preview");
   const skipped = result.skipped || [];
   const hasBundle = Boolean(result.meta?.rules || result.meta?.view || result.meta?.filters);
+  const count = result.rows.length;
   preview.hidden = false;
   preview.innerHTML =
-    `<p><strong>${result.rows.length}</strong> valid place(s)` +
-      (skipped.length ? `, <strong class="bad">${skipped.length}</strong> skipped` : "") +
-    `.</p>` +
-    (hasBundle ? `<p class="hint">This file also includes rule settings and a view; they are applied if you replace the current places.</p>` : "") +
+    `<p><strong>${count}</strong> ${escapeHtml(t("import.validLabel", { count }))}` +
+      (skipped.length
+        ? `${escapeHtml(t("common.comma"))}<strong class="bad">${skipped.length}</strong> ${escapeHtml(t("import.skippedLabel", { count: skipped.length }))}`
+        : "") +
+    `${escapeHtml(t("common.period"))}</p>` +
+    (hasBundle ? `<p class="hint">${escapeHtml(t("import.bundleHint"))}</p>` : "") +
     (skipped.length
-      ? `<details><summary>Show skipped rows</summary><ul>` +
-        skipped.slice(0, 50).map(item => `<li>${escapeHtml(item)}</li>`).join("") +
-        (skipped.length > 50 ? `<li>… and ${skipped.length - 50} more</li>` : "") +
+      ? `<details><summary>${escapeHtml(t("import.showSkipped"))}</summary><ul>` +
+        skipped.slice(0, 50).map(item => `<li>${escapeHtml(skippedRowText(item))}</li>`).join("") +
+        (skipped.length > 50 ? `<li>${escapeHtml(t("import.moreRows", { count: skipped.length - 50 }))}</li>` : "") +
         `</ul></details>`
       : "");
 
-  const hasRows = result.rows.length > 0;
+  const hasRows = count > 0;
   document.getElementById("import-add").disabled = !hasRows;
   document.getElementById("import-replace").disabled = !hasRows;
+}
+
+// Called when the language changes while the dialog is open
+function refreshImportDialog() {
+  if (!document.getElementById("import-dialog").open) return;
+  if (pendingImport) renderImportPreview(pendingImport);
+  else if (importError) document.getElementById("import-error").textContent = importError();
+}
+
+// Show a problem thrown while reading an import, translated again if the language changes
+function showImportFailure(error) {
+  showImportError(error && error.key ? () => t(error.key) : String((error && error.message) || error));
 }
 
 async function handleImportFile(file) {
   if (!file) return;
   try {
-    if (file.size > 5 * 1024 * 1024) throw new Error("That file is too large (over 5 MB).");
+    if (file.size > 5 * 1024 * 1024) throw importProblem("import.errorTooLarge");
     const text = await file.text();
     renderImportPreview(parseImportText(text));
   } catch (error) {
-    showImportError(error.message);
+    showImportFailure(error);
   } finally {
     document.getElementById("import-file").value = "";
   }
@@ -166,20 +192,21 @@ function applyImport(replace) {
   });
 
   if (!result.ok) {
-    showImportError("None of those rows could be used. Check the values and try again.");
+    showImportError(() => t("import.errorNoRows"));
     return;
   }
 
   document.getElementById("import-dialog").close();
   pendingImport = null;
+  importError = null;
   if (skipped.length > 0) {
-    showMessage("#warning", `Imported ${result.valid} place(s) and skipped ${skipped.length} row(s): ${formatSkipped(skipped)}`);
+    showMessage("#warning", () => t("warning.importedSkipped", {
+      places: result.valid, rows: skipped.length, details: formatSkipped(skipped)
+    }));
   } else {
     hideMessage("#warning");
   }
-  toast(replace
-    ? `Replaced the map with ${result.valid} place(s).`
-    : `Added ${result.valid} place(s).`);
+  toast(t(replace ? "toast.replaced" : "toast.importedAdded", { count: result.valid }));
 }
 
 // ---------- Wiring ----------
@@ -207,7 +234,7 @@ document.getElementById("import-parse").addEventListener("click", () => {
   try {
     renderImportPreview(parseImportText(document.getElementById("import-paste").value));
   } catch (error) {
-    showImportError(error.message);
+    showImportFailure(error);
   }
 });
 

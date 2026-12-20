@@ -8,6 +8,11 @@ function openSaveDialog() {
   document.getElementById("download-chart-image").disabled = empty;
 }
 
+// Called when the language changes while the dialog is open
+function refreshSaveDialog() {
+  if (document.getElementById("save-dialog").open) refreshShareLink();
+}
+
 // ---------- CSV and project files ----------
 
 function downloadCsv() {
@@ -27,7 +32,7 @@ function downloadCsv() {
   // The BOM lets Excel open Chinese characters correctly
   const csv = "\uFEFF" + (rows.length ? d3.csvFormat(rows) : header);
   downloadText(csv, `taipei-travel-map-${todayStamp()}.csv`, "text/csv;charset=utf-8");
-  toast(`Downloaded ${places.length} place(s) as CSV.`);
+  toast(t("toast.csvDownloaded", { count: places.length }));
 }
 
 function downloadProject() {
@@ -36,7 +41,7 @@ function downloadProject() {
     `taipei-travel-map-project-${todayStamp()}.json`,
     "application/json"
   );
-  toast("Downloaded the project file.");
+  toast(t("toast.projectDownloaded"));
 }
 
 function downloadText(text, filename, type) {
@@ -58,22 +63,22 @@ function clickDownload(url, filename) {
 
 async function capturePng(node, filename) {
   if (typeof htmlToImage === "undefined") {
-    toast("Image export didn't load. Check your internet connection, or use the CSV download.");
+    toast(t("toast.imageLibMissing"));
     return;
   }
   try {
     const dataUrl = await htmlToImage.toPng(node, {
       pixelRatio: CONFIG.imagePixelRatio,
-      backgroundColor: "#ffffff",
+      backgroundColor: Theme.background(), // image follows the current light / dark theme
       skipFonts: true,
       // html-to-image copies the target's margins too, which shifts and clips the image
       style: { margin: "0" }
     });
     clickDownload(dataUrl, filename);
-    toast("Image downloaded.");
+    toast(t("toast.imageDownloaded"));
   } catch (error) {
     console.error(error);
-    toast("Could not create the image. You can take a screenshot instead.");
+    toast(t("toast.imageFailed"));
   }
 }
 
@@ -96,21 +101,27 @@ async function downloadMapImage() {
 }
 
 function sortLabel() {
-  return document.querySelector("#sort option:checked")?.textContent?.trim() || "the current sort";
+  return document.querySelector("#sort option:checked")?.textContent?.trim() || t("save.currentSort");
 }
 
 async function downloadChartImage() {
   const visible = visiblePlaces();
   if (visible.length === 0) {
-    toast("There are no places in the chart to download.");
+    toast(t("toast.noPlacesForChart"));
     return;
   }
 
   const area = document.querySelector(".chart-area");
   const shown = state.chartTopN > 0 ? Math.min(state.chartTopN, visible.length) : visible.length;
-  const scope = state.chartTopN > 0 ? `Top ${shown} of ${visible.length}` : `All ${visible.length}`;
-  document.getElementById("chart-export-caption").textContent =
-    `${scope} place(s) by ${sortLabel()} · Enjoyable means ${enjoymentText(state.enjoyableMin)} or more · ${formatDate()}`;
+  const scope = state.chartTopN > 0
+    ? t("chart.scopeTop", { shown, total: visible.length })
+    : t("chart.scopeAll", { count: visible.length, total: visible.length });
+  document.getElementById("chart-export-caption").textContent = t("chart.caption", {
+    scope,
+    sort: sortLabel(),
+    enjoyable: enjoymentText(state.enjoyableMin),
+    date: formatDate()
+  });
 
   area.classList.add("is-exporting");
   await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -131,7 +142,7 @@ function refreshShareLink() {
   if (typeof LZString === "undefined") {
     input.value = "";
     warning.hidden = false;
-    warning.textContent = "The share-link library did not load. Use the CSV or project download instead.";
+    warning.textContent = t("share.libMissing");
     return;
   }
 
@@ -143,7 +154,7 @@ function refreshShareLink() {
   const tooLong = url.length > CONFIG.maxShareUrlLength;
   warning.hidden = !tooLong;
   warning.textContent = tooLong
-    ? `This link is very long (${url.length.toLocaleString()} characters). Some apps may cut it off; the project file is safer.`
+    ? t("share.tooLong", { length: url.length.toLocaleString(I18N.locale()) })
     : "";
 }
 
@@ -154,11 +165,11 @@ async function copyShareLink() {
 
   try {
     await navigator.clipboard.writeText(input.value);
-    toast("Share link copied.");
+    toast(t("toast.shareCopied"));
   } catch {
     input.select();
     document.execCommand("copy");
-    toast("Share link copied.");
+    toast(t("toast.shareCopied"));
   }
 }
 
@@ -176,10 +187,10 @@ document.getElementById("start-empty").addEventListener("click", () => {
 });
 
 // Show "Preparing…" on the button while an image is being drawn
-async function withBusy(button, label, task) {
+async function withBusy(button, key, task) {
   const original = button.textContent;
   button.disabled = true;
-  button.textContent = label;
+  button.textContent = t(key);
   try {
     await task();
   } finally {
@@ -189,8 +200,8 @@ async function withBusy(button, label, task) {
 }
 
 document.getElementById("download-map-image").addEventListener("click", function () {
-  withBusy(this, "Preparing…", downloadMapImage);
+  withBusy(this, "save.preparing", downloadMapImage);
 });
 document.getElementById("download-chart-image").addEventListener("click", function () {
-  withBusy(this, "Preparing…", downloadChartImage);
+  withBusy(this, "save.preparing", downloadChartImage);
 });

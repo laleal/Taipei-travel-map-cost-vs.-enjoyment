@@ -3,11 +3,16 @@
 const CONFIG = {
   dataFile: "data/places.csv",
 
+  // ---------- Language and theme ----------
+  // Both are saved in each visitor's browser. Languages live in js/locales/<code>.js.
+  languageKey: "travel-map:language",
+  themeKey: "travel-map:theme",
+
   // ---------- Verdict rules ----------
   // These are only the starting values: everyone can change them with the sliders on the page.
   enjoyableMin: 4,        // "enjoyable" means at least this many stars (out of 5)
-  cheapLimitDefault: 200, // "cheap" means this price or less (NT$)...
-  cheapLimits: {          // ...unless the category has its own limit here
+  cheapLimitDefault: 200, // "cheap" means this price or less (NT$), unless the category has its own limit...
+  cheapLimits: {          // ...set here. Map symbols also use 200/400 as their soft halo / fade cues.
     Food: 300,
     Shopping: 300,
     Sightseeing: 300
@@ -15,6 +20,7 @@ const CONFIG = {
 
   // The four verdicts, best first. You can rename them or change their colours,
   // but keep the keys (great, splurge, nearby, skip): the code uses them.
+  // The English text is a fallback; translations live in js/locales/en.js and zh-Hant.js.
   verdicts: [
     { key: "great",   label: "Great value",       hint: "Cheap and enjoyable",       color: "#2a9d5c" },
     { key: "splurge", label: "Worth the splurge", hint: "Pricey but enjoyable",      color: "#7b5cc4" },
@@ -23,7 +29,19 @@ const CONFIG = {
   ],
 
   // ---------- Map ----------
-  // OpenStreetMap's tiles are free and need no API key, as long as the credit line stays visible.
+  // Main map: OpenFreeMap vector tiles are free, need no API key, and let labels follow the
+  // language switch (no Chinese labels when English is selected). If MapLibre or WebGL is
+  // unavailable, the OpenStreetMap raster tiles below are used instead.
+  // Keep the credit lines visible whichever basemap is used.
+  mapStyle: "https://tiles.openfreemap.org/styles/liberty",
+  // Which place-name fields each language reads on the vector map. Add a line here when a new
+  // language needs its own labels; "name" is the local name (Traditional Chinese in Taipei).
+  mapLabelFields: {
+    en: ["coalesce", ["get", "name_en"], ["get", "name:en"], ["get", "name:latin"], ["get", "name"]],
+    "zh-Hant": ["coalesce", ["get", "name:zh-Hant"], ["get", "name_zh-Hant"], ["get", "name:zh"], ["get", "name"]]
+  },
+  mapAttribution: '&copy; <a href="https://openfreemap.org/" target="_blank" rel="noopener">OpenFreeMap</a> ' +
+    '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors',
   tileUrl: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
   tileAttribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
   mapCenter: [25.05, 121.54],
@@ -51,10 +69,10 @@ const CONFIG = {
   // ---------- Address search (optional) ----------
   // Uses OpenStreetMap's Nominatim service: free, no key, but rate-limited and online-only.
   // To remove address search completely, set enabled: false (the rest of the app is unaffected).
+  // Its notice text lives in the locale files under "geocode.notice".
   geocode: {
     enabled: true,
     url: "https://nominatim.openstreetmap.org/search",
-    minIntervalMs: 1000,
-    notice: "Address search uses OpenStreetMap's Nominatim service. It is rate-limited and needs internet."
+    minIntervalMs: 1000
   }
 };

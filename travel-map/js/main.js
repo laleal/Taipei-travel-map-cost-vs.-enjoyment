@@ -13,6 +13,7 @@ let categoryColor = () => "#888";
 let savedExists = false;          // data in localStorage?
 let sharedView = false;           // viewing a share link, not saved yet
 let storageFailed = false;         // last save failed (private mode / full storage)
+let status = { key: "status.none", vars: null }; // what the status line says (re-rendered when the language changes)
 
 // Everything the page is currently showing. Controls change it, then call update().
 const state = {
@@ -53,7 +54,7 @@ function colorOf(d) {
 // What the colours mean right now (for the legends)
 function colorLegendItems() {
   if (state.colorBy === "verdict") {
-    return CONFIG.verdicts.map(v => ({ label: v.label, color: v.color, matches: d => d.verdict === v.key }));
+    return CONFIG.verdicts.map(v => ({ label: verdictLabel(v), color: v.color, matches: d => d.verdict === v.key }));
   }
   return categories.map(c => ({ label: c, color: categoryColor(c), matches: d => d.category === c }));
 }
@@ -112,7 +113,7 @@ function update() {
   }
 
   syncControls(checkboxCounts()); // filters.js
-  d3.select("#count").text(`Showing ${visible.length} of ${allPlaces.length} places`);
+  d3.select("#count").text(t("count.showing", { shown: visible.length, total: allPlaces.length }));
 
   drawMap(visible);              // map.js
   drawMapLegend();               // map.js
@@ -171,6 +172,18 @@ function isColor(value) {
   return typeof value === "string" && /^#[0-9a-f]{3,8}$/i.test(value.trim());
 }
 
+// Skipped rows are kept as small objects, so their message can be shown in the current language.
+function skippedRowText(item) {
+  if (typeof item === "string") return item;
+  if (item.messageKey) return t(item.messageKey);
+  if (item.notPlace) return t("validate.notPlace", { row: item.row });
+  const where = item.name
+    ? t("validate.rowWithName", { row: item.row, name: item.name })
+    : t("validate.row", { row: item.row });
+  const problems = item.problems.map(problem => t(problem.key, problem.vars)).join(t("common.listSep"));
+  return t("validate.skippedRow", { row: where, problems });
+}
+
 // Check each row, keep the good ones, and say why the others were skipped.
 function validateRows(rows, { rowOffset = 1 } = {}) {
   const valid = [];
@@ -180,7 +193,7 @@ function validateRows(rows, { rowOffset = 1 } = {}) {
   rows.forEach((raw, index) => {
     const rowNumber = index + 1 + rowOffset;
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-      skipped.push(`Row ${rowNumber}: not a place`);
+      skipped.push({ row: rowNumber, notPlace: true });
       return;
     }
     const row = normalizeRow(raw); // import.js
@@ -198,14 +211,14 @@ function validateRows(rows, { rowOffset = 1 } = {}) {
     const mapsUrl = cleanText(row.maps_url);
 
     const problems = [];
-    if (!name) problems.push("missing name");
-    if (!category) problems.push("missing category");
-    if (!Number.isFinite(lat) || Math.abs(lat) > 90) problems.push("latitude must be between -90 and 90");
-    if (!Number.isFinite(lon) || Math.abs(lon) > 180) problems.push("longitude must be between -180 and 180");
-    if (!Number.isFinite(cost) || cost < 0) problems.push("cost must be 0 or more");
-    if (!Number.isFinite(enjoyment) || enjoyment < 1 || enjoyment > 5) problems.push("enjoyment must be 1 to 5");
+    if (!name) problems.push({ key: "validate.missingName" });
+    if (!category) problems.push({ key: "validate.missingCategory" });
+    if (!Number.isFinite(lat) || Math.abs(lat) > 90) problems.push({ key: "validate.latRange" });
+    if (!Number.isFinite(lon) || Math.abs(lon) > 180) problems.push({ key: "validate.lonRange" });
+    if (!Number.isFinite(cost) || cost < 0) problems.push({ key: "validate.costRange" });
+    if (!Number.isFinite(enjoyment) || enjoyment < 1 || enjoyment > 5) problems.push({ key: "validate.enjoymentRange" });
     if (problems.length) {
-      skipped.push(`Row ${rowNumber}${name ? ` (${name})` : ""}: ${problems.join("; ")}`);
+      skipped.push({ row: rowNumber, name, problems });
       return;
     }
 
@@ -219,8 +232,9 @@ function validateRows(rows, { rowOffset = 1 } = {}) {
 
 function formatSkipped(skipped) {
   const items = skipped || [];
-  const shown = items.slice(0, 4).join("; ");
-  return items.length > 4 ? `${shown}; and ${items.length - 4} more` : shown;
+  const shown = items.slice(0, 4).map(skippedRowText);
+  if (items.length > 4) shown.push(t("validate.more", { count: items.length - 4 }));
+  return shown.join(t("common.listSep"));
 }
 
 // Each place gets a stable numeric id, so editing or deleting a place never hits the wrong one
@@ -394,7 +408,7 @@ function setPlaces(rows, { replace = true, preserveIds = false, allowEmpty = fal
 // Load a saved bundle, project file or share-link data. Never saves by itself.
 function applyBundle(bundle, { fit = true } = {}) {
   if (!bundle || typeof bundle !== "object" || !Array.isArray(bundle.places)) {
-    return { ok: false, valid: 0, skipped: ["This file has no \"places\" list."], selected: false };
+    return { ok: false, valid: 0, skipped: [{ messageKey: "validate.noPlacesList" }], selected: false };
   }
   const { valid, skipped } = validateRows(bundle.places, { rowOffset: 0 });
   if (bundle.places.length > 0 && valid.length === 0) {
@@ -438,16 +452,30 @@ function buildBundle() {
 
 // ---------- Messages, toast, saved status and the notice bar ----------
 
+// `text` can be a function: it is called again when the visitor changes language.
+const messageResolvers = {};
+
 function showMessage(selector, text) {
   const box = document.querySelector(selector);
-  box.textContent = text;
+  const resolve = () => (typeof text === "function" ? text() : text);
+  messageResolvers[selector] = resolve;
+  box.textContent = resolve();
   box.hidden = false;
 }
 
 function hideMessage(selector) {
   const box = document.querySelector(selector);
+  delete messageResolvers[selector];
   box.textContent = "";
   box.hidden = true;
+}
+
+function refreshMessages() {
+  for (const [selector, resolve] of Object.entries(messageResolvers)) {
+    const box = document.querySelector(selector);
+    box.textContent = resolve();
+    box.hidden = false;
+  }
 }
 
 let toastTimer;
@@ -459,9 +487,15 @@ function toast(message) {
   toastTimer = setTimeout(() => box.classList.remove("show"), 3400);
 }
 
-function updateStatus(label) {
-  const count = `${allPlaces.length} place${allPlaces.length === 1 ? "" : "s"}`;
-  document.getElementById("data-status").textContent = `${label} · ${count}`;
+function updateStatus(key, vars = null) {
+  status = { key, vars };
+  renderStatus();
+}
+
+function renderStatus() {
+  const parts = [t(status.key, status.vars)];
+  if (status.key !== "status.none") parts.push(t("common.placeCount", { count: allPlaces.length }));
+  document.getElementById("data-status").textContent = parts.join(" · ");
 }
 
 function renderNotice() {
@@ -470,12 +504,11 @@ function renderNotice() {
   if (sharedView) {
     notice.hidden = false;
     notice.innerHTML =
-      `<span><strong>Shared map — not saved in this browser yet.</strong> ` +
-        (savedExists ? "The map already saved here has not been changed. " : "") +
-        `Save it here to keep edits, or discard it and go back to ${savedExists ? "your saved map" : "the demo map"}.</span>` +
+      `<span><strong>${escapeHtml(t("notice.sharedTitle"))}</strong> ` +
+        `${escapeHtml(t(savedExists ? "notice.sharedBodySaved" : "notice.sharedBodyNoSaved"))}</span>` +
       `<span class="notice-actions">` +
-        `<button type="button" class="primary" data-notice="save-shared">Save to this browser</button>` +
-        `<button type="button" data-notice="discard-shared">Discard shared map</button>` +
+        `<button type="button" class="primary" data-notice="save-shared">${escapeHtml(t("notice.saveShared"))}</button>` +
+        `<button type="button" data-notice="discard-shared">${escapeHtml(t("notice.discardShared"))}</button>` +
       `</span>`;
     return;
   }
@@ -483,9 +516,8 @@ function renderNotice() {
   if (storageFailed || !Store.available) {
     notice.hidden = false;
     notice.innerHTML =
-      `<span><strong>This browser is not letting the page save.</strong> Changes will be lost when you close or reload this page. ` +
-        `Use Save &amp; share to download a copy.</span>` +
-      `<span class="notice-actions"><button type="button" data-notice="open-save">Save &amp; share</button></span>`;
+      `<span><strong>${escapeHtml(t("notice.storageTitle"))}</strong> ${escapeHtml(t("notice.storageBody"))}</span>` +
+      `<span class="notice-actions"><button type="button" data-notice="open-save">${escapeHtml(t("notice.openSave"))}</button></span>`;
     return;
   }
 
@@ -500,7 +532,7 @@ function saveNow() {
   const ok = Store.save(buildBundle());
   storageFailed = !ok;
   if (ok) savedExists = true;
-  updateStatus(ok ? "Saved in this browser" : "Not saved — browser storage unavailable");
+  updateStatus(ok ? "status.saved" : "status.notSaved");
   renderNotice();
   return ok;
 }
@@ -526,7 +558,7 @@ function addPlace(data) {
   const place = { ...data, id };
   setPlaces([place], { replace: false, preserveIds: true, save: true, fit: false, selectId: id });
   const hidden = !visiblePlaces().some(d => d.id === id);
-  toast(hidden ? `Added "${place.name}". It's hidden by your current filters.` : `Added "${place.name}".`);
+  toast(t(hidden ? "toast.addedHidden" : "toast.added", { name: place.name }));
 }
 
 function updatePlace(id, data) {
@@ -534,18 +566,18 @@ function updatePlace(id, data) {
   const nextPlaces = allPlaces.map(d => (d.id === id ? { ...d, ...data, id } : d));
   commitPlaces(nextPlaces, { mode: "edit", save: true, fit: false, selectId: id });
   const hidden = !visiblePlaces().some(d => d.id === id);
-  toast(hidden ? `Saved "${data.name}". It's hidden by your current filters.` : `Saved changes to "${data.name}".`);
+  toast(t(hidden ? "toast.savedHidden" : "toast.saved", { name: data.name }));
 }
 
 function deletePlace(id) {
   const place = allPlaces.find(d => d.id === id);
   if (!place) return;
-  if (!window.confirm(`Delete "${place.name}" from your map?`)) return;
+  if (!window.confirm(t("confirm.deletePlace", { name: place.name }))) return;
   commitPlaces(allPlaces.filter(d => d.id !== id), { mode: "edit", save: true, fit: false, selectId: null });
-  toast(`Deleted "${place.name}".`);
+  toast(t("toast.deleted", { name: place.name }));
 }
 
-// ---------- Demo data and resets ----------
+// ---------- Demo data, empty start and resets ----------
 
 async function loadDemo({ save = false, fit = true } = {}) {
   hideMessage("#error");
@@ -556,41 +588,44 @@ async function loadDemo({ save = false, fit = true } = {}) {
     rows = await d3.csv(CONFIG.dataFile, d3.autoType);
   } catch (error) {
     console.error(error);
-    setPlaces([], { replace: true, allowEmpty: true, rules: {}, view: {}, resetColors: true, save, fit: false });
-    showMessage("#error", `Could not load ${CONFIG.dataFile}. If you opened index.html by double-clicking it, start a local server instead (see README), or use Import to add places.`);
+    // save: false, so a failed demo load never overwrites what is saved in this browser
+    setPlaces([], { replace: true, allowEmpty: true, rules: {}, view: {}, resetColors: true, save: false, fit: false });
+    updateStatus("status.none");
+    showMessage("#error", () => t("error.loadDemo", { file: CONFIG.dataFile }));
     return false;
   }
 
   const { valid, skipped } = validateRows(rows);
   if (valid.length === 0) {
-    setPlaces([], { replace: true, allowEmpty: true, rules: {}, view: {}, resetColors: true, save, fit: false });
-    showMessage("#error", `No valid places were found in ${CONFIG.dataFile}. Check the data format in the README.`);
-    if (skipped.length) showMessage("#warning", `Skipped rows: ${formatSkipped(skipped)}`);
+    setPlaces([], { replace: true, allowEmpty: true, rules: {}, view: {}, resetColors: true, save: false, fit: false });
+    updateStatus("status.none");
+    showMessage("#error", () => t("error.noValidDemo", { file: CONFIG.dataFile }));
+    if (skipped.length) showMessage("#warning", () => t("warning.skippedRows", { count: skipped.length, details: formatSkipped(skipped) }));
     return false;
   }
 
-  if (skipped.length) showMessage("#warning", `${skipped.length} row(s) in the data file were skipped: ${formatSkipped(skipped)}`);
+  if (skipped.length) showMessage("#warning", () => t("warning.skippedRows", { count: skipped.length, details: formatSkipped(skipped) }));
   setPlaces(valid, { replace: true, rules: {}, view: {}, filters: null, resetColors: true, save, fit });
   return true;
 }
 
 async function resetToDemo() {
-  if (!window.confirm("Replace the places and rules saved in this browser with the demo data? Download a copy first if you want to keep your current data.")) {
-    return false;
-  }
+  if (!window.confirm(t("confirm.resetDemo"))) return false;
   const loaded = await loadDemo({ save: true, fit: true });
-  if (loaded) toast("Demo data loaded.");
+  if (loaded) {
+    updateStatus("status.demo");
+    toast(t("toast.demoLoaded"));
+  }
   return loaded;
 }
 
-function startEmpty() {
-  if (!window.confirm("Clear all places and rules saved in this browser? Download a copy first if you want to keep them.")) {
-    return false;
-  }
+// confirm: false is used by the first-run choice, which is already an explicit decision.
+function startEmpty({ confirm = true } = {}) {
+  if (confirm && !window.confirm(t("confirm.startEmpty"))) return false;
   hideMessage("#error");
   hideMessage("#warning");
   setPlaces([], { replace: true, allowEmpty: true, rules: {}, view: {}, filters: null, resetColors: true, save: true, fit: false });
-  toast("Started with an empty map. Add a place or import a file.");
+  toast(t("toast.emptyMap"));
   return true;
 }
 
@@ -600,7 +635,7 @@ function readShareHash() {
   const match = location.hash.match(/(?:^#|&)data=([^&]+)/);
   if (!match) return null;
   if (typeof LZString === "undefined") {
-    return { error: "The share-link library didn't load, so this link can't be opened. Check your internet connection and reload, or ask for the project file instead." };
+    return { error: "error.shareLib" };
   }
   try {
     const json = LZString.decompressFromEncodedURIComponent(match[1]);
@@ -610,7 +645,7 @@ function readShareHash() {
     return { bundle };
   } catch (error) {
     console.warn("Could not read share link", error);
-    return { error: "This share link is damaged or incomplete (some apps cut long links off). Ask for the project file or a fresh link instead." };
+    return { error: "error.shareDamaged" };
   }
 }
 
@@ -620,14 +655,66 @@ function clearShareHash() {
   } catch { /* ignore */ }
 }
 
-function skippedWarning(prefix, skipped) {
-  return skipped?.length ? `${prefix}: ${formatSkipped(skipped)}` : "";
+function skippedWarning(key, skipped) {
+  return skipped?.length ? () => t(key, { details: formatSkipped(skipped) }) : null;
+}
+
+function showWarning(warning) {
+  if (warning) showMessage("#warning", warning);
+}
+
+// ---------- Language and theme controls ----------
+
+function setupLanguageControls() {
+  const select = document.getElementById("language-select");
+  select.replaceChildren(...I18N.languages().map(({ code, name }) => new Option(name, code)));
+  select.value = I18N.lang;
+  select.addEventListener("change", () => {
+    if (!I18N.setLanguage(select.value)) {
+      select.value = I18N.lang;
+      return;
+    }
+    refreshLanguage();
+  });
+  document.getElementById("theme-toggle").addEventListener("click", () => Theme.toggle());
+}
+
+// Redraw everything that has text or colours, after the language or theme changes.
+function refreshLanguage() {
+  I18N.applyStatic();
+  document.getElementById("language-select").value = I18N.lang;
+  refreshPlaceDialogLabels(); // editor.js
+  refreshGeocodeNotices();    // editor.js
+  refreshImportDialog();      // import.js
+  refreshSaveDialog();        // save.js
+  refreshMessages();
+  renderNotice();
+  renderStatus();
+  buildFilters();             // filters.js (labels are made in the current language)
+  update();
+  refreshOpenPopups();        // map.js (an open popup shows the new language)
+  basemap.setLanguage();      // map.js (vector map labels)
+  if (pickBasemap) pickBasemap.setLanguage(); // editor.js
+  Theme.updateButton();
 }
 
 // ---------- Start-up ----------
 
+let startChoiceMade = false; // true once the first-run visitor picks demo or empty
+
+function openStartDialog() {
+  startChoiceMade = false;
+  const dialog = document.getElementById("start-dialog");
+  if (!dialog.open) dialog.showModal();
+}
+
 async function init() {
-  let startupWarning = "";
+  I18N.init();
+  Theme.init();
+  setupLanguageControls();
+  refreshLanguage();
+
+  let startupWarning = null; // a function returning the warning text, or null
 
   // 1. A share link in the address wins for now, but never replaces the saved map by itself
   const shared = readShareHash();
@@ -636,16 +723,15 @@ async function init() {
     if (result.ok) {
       savedExists = Boolean(Store.load());
       sharedView = true;
-      updateStatus("Shared map — not saved here");
+      updateStatus("status.shared");
       renderNotice();
-      const warning = skippedWarning("Some places in this share link were skipped", result.skipped);
-      if (warning) showMessage("#warning", warning);
+      showWarning(skippedWarning("warning.sharedSkipped", result.skipped));
       if (!Store.welcomeSeen()) openWelcome(); // welcome.js
       return;
     }
 
     clearShareHash();
-    startupWarning = shared.error || "This share link has no usable places. Showing the map saved in this browser (or the demo map) instead.";
+    startupWarning = () => t(shared.error || "warning.shareUnusable");
   }
 
   // 2. Places saved in this browser
@@ -654,25 +740,24 @@ async function init() {
     const result = applyBundle(saved, { fit: true });
     if (result.ok) {
       savedExists = true;
-      updateStatus("Loaded from this browser");
+      updateStatus("status.loaded");
       renderNotice();
-      const warning = startupWarning || skippedWarning("Some saved places could not be read and were skipped", result.skipped);
-      if (warning) showMessage("#warning", warning);
+      showWarning(startupWarning || skippedWarning("warning.savedSkipped", result.skipped));
       if (!Store.welcomeSeen()) openWelcome();
       return;
     }
     Store.clear();
-    startupWarning = startupWarning || "The saved data in this browser could not be read, so the demo map is shown instead.";
+    startupWarning = startupWarning || (() => t("warning.savedUnreadable"));
   } else if (Store.corrupt) {
-    startupWarning = startupWarning || "The saved data in this browser could not be read, so the demo map is shown instead.";
+    startupWarning = startupWarning || (() => t("warning.savedUnreadable"));
   }
 
-  // 3. First visit (or reset): the demo data from data/places.csv
-  const loaded = await loadDemo({ save: false, fit: true });
-  updateStatus(loaded ? "Demo data loaded" : "No places loaded");
+  // 3. No usable saved data (first visit, cleared, or unreadable): let the visitor choose.
+  // The choice is remembered on the next visit because it is saved in this browser.
+  updateStatus("status.none");
   renderNotice();
-  if (startupWarning && loaded) showMessage("#warning", startupWarning);
-  if (!Store.welcomeSeen()) openWelcome();
+  showWarning(startupWarning);
+  openStartDialog();
 }
 
 // ---------- Wiring and start ----------
@@ -693,18 +778,49 @@ function wireDialogs() {
     else if (button.id === "help") openWelcome();            // welcome.js
   });
 
-  // Clicking the dark backdrop around a dialog closes it
+  // Clicking the dark backdrop around a dialog closes it (except the first-run choice)
   document.querySelectorAll("dialog.dialog").forEach(dialog => {
     dialog.addEventListener("click", event => {
-      if (event.target === dialog) dialog.close();
+      if (event.target === dialog && dialog.id !== "start-dialog") dialog.close();
     });
+  });
+
+  // The first-run choice has no close button and must not be dismissed by Escape or a backdrop click.
+  // A page that has not been clicked yet may let Escape close a dialog anyway, so if that happens
+  // before a choice is made, open it again.
+  const startDialog = document.getElementById("start-dialog");
+  startDialog.addEventListener("cancel", event => event.preventDefault());
+  startDialog.addEventListener("close", () => {
+    if (!startChoiceMade) startDialog.showModal();
+  });
+
+  document.getElementById("first-demo").addEventListener("click", async event => {
+    const button = event.currentTarget;
+    if (button.disabled) return;
+    button.disabled = true;
+    Store.markWelcomeSeen();
+    const loaded = await loadDemo({ save: true, fit: true });
+    button.disabled = false;
+    startChoiceMade = true;
+    if (startDialog.open) startDialog.close();
+    if (loaded) {
+      updateStatus("status.demo");
+      toast(t("toast.demoLoaded"));
+    }
+  });
+
+  document.getElementById("first-empty").addEventListener("click", () => {
+    Store.markWelcomeSeen();
+    startChoiceMade = true;
+    if (startDialog.open) startDialog.close();
+    startEmpty({ confirm: false });
   });
 
   document.getElementById("notice").addEventListener("click", event => {
     const action = event.target.closest("[data-notice]")?.dataset.notice;
     if (action === "save-shared") {
-      if (saveNow()) toast("Saved this shared map to this browser.");
-      else toast("Could not save: this browser blocked storage. Use Save & share to download a copy instead.");
+      if (saveNow()) toast(t("toast.sharedSaved"));
+      else toast(t("toast.sharedSaveFailed"));
     } else if (action === "discard-shared") {
       discardShared();
     } else if (action === "open-save") {
@@ -712,6 +828,9 @@ function wireDialogs() {
     }
   });
 }
+
+// Files that draw with inline colours (chart, map symbols) redraw when light/dark changes.
+Theme.onChange(() => update());
 
 window.addEventListener("resize", debounce(() => drawChart(allPlaces, visiblePlaces()), 150));
 

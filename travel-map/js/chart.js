@@ -8,7 +8,22 @@ const tooltip = d3.select("#tooltip");
 // SVG styling is also set as attributes/inline styles, so image export doesn't depend on the stylesheet
 const CHART_FONT = 'system-ui, -apple-system, "Segoe UI", "Noto Sans TC", sans-serif';
 
-function styleChartText(selection, { fill = "#1f2328", size = 12, weight = null } = {}) {
+// The chart is also exported as a PNG, so its colours are set inline as well as in CSS.
+function chartColors() {
+  const dark = Theme.current === "dark";
+  return {
+    text: dark ? "#d7e0ea" : "#1f2328",
+    axis: dark ? "#aebccb" : "#444444",
+    grid: dark ? "#2b3440" : "#e8eaed",
+    surface: Theme.background(),
+    strong: Theme.strongInk(),
+    label: dark ? "#d7e0ea" : "#333333",
+    empty: dark ? "#8796a5" : "#888888",
+    thresholdText: dark ? "#6ed6a3" : "#23784a"
+  };
+}
+
+function styleChartText(selection, { fill = chartColors().text, size = 12, weight = null } = {}) {
   selection
     .style("font-family", CHART_FONT)
     .style("font-size", `${size}px`)
@@ -18,6 +33,7 @@ function styleChartText(selection, { fill = "#1f2328", size = 12, weight = null 
 }
 
 function drawChart(allPlaces, visible) {
+  const C = chartColors();
   // "Top N" focuses the chart only: the first N places in the list's current sort order
   const shown = state.chartTopN > 0
     ? sortedPlaces(visible).slice(0, state.chartTopN) // list.js
@@ -50,7 +66,7 @@ function drawChart(allPlaces, visible) {
     .attr("width", width)
     .attr("height", height)
     .attr("role", "img")
-    .attr("aria-label", "Chart of cost against enjoyment for each place");
+    .attr("aria-label", t("chart.ariaChart"));
 
   // The "enjoyable" zone: everything on or above your enjoyment rule
   const rule = svg.append("g").attr("class", "threshold");
@@ -73,11 +89,11 @@ function drawChart(allPlaces, visible) {
     .attr("x", plotRight - 4)
     .attr("y", y(state.enjoyableMin) + 15)
     .attr("text-anchor", "end")
-    .attr("fill", "#23784a")
+    .attr("fill", C.thresholdText)
     .attr("font-weight", 600)
     .style("font-family", CHART_FONT)
     .style("font-size", "12px")
-    .text(`↑ Enjoyable: ${enjoymentText(state.enjoyableMin)} or more`);
+    .text(t("chart.enjoyableRule", { value: enjoymentText(state.enjoyableMin) }));
 
   // Light horizontal grid lines at 1–5
   svg.append("g")
@@ -89,21 +105,21 @@ function drawChart(allPlaces, visible) {
     .attr("x2", plotRight)
     .attr("y1", d => y(d))
     .attr("y2", d => y(d))
-    .attr("stroke", "#e8eaed")
+    .attr("stroke", C.grid)
     .attr("stroke-width", 1);
 
   // Axes
   const xAxis = svg.append("g")
     .attr("transform", `translate(0,${plotBottom})`)
-    .attr("color", "#1f2328")
+    .attr("color", C.text)
     .call(d3.axisBottom(x).ticks(small ? 4 : 8).tickFormat(d => `NT$${d3.format(",")(d)}`));
-  styleChartText(xAxis.selectAll(".tick text"));
+  styleChartText(xAxis.selectAll(".tick text"), { fill: C.text });
 
   const yAxis = svg.append("g")
     .attr("transform", `translate(${margin.left},0)`)
-    .attr("color", "#1f2328")
+    .attr("color", C.text)
     .call(d3.axisLeft(y).tickValues([1, 2, 3, 4, 5]).tickFormat(d3.format("d")));
-  styleChartText(yAxis.selectAll(".tick text"));
+  styleChartText(yAxis.selectAll(".tick text"), { fill: C.text });
 
   // Axis titles
   svg.append("text")
@@ -111,19 +127,19 @@ function drawChart(allPlaces, visible) {
     .attr("x", (margin.left + plotRight) / 2)
     .attr("y", height - 10)
     .attr("text-anchor", "middle")
-    .attr("fill", "#444")
+    .attr("fill", C.axis)
     .style("font-family", CHART_FONT)
     .style("font-size", "13px")
-    .text("Cost (TWD) →");
+    .text(t("chart.xAxis"));
 
   svg.append("text")
     .attr("class", "axis-title")
     .attr("transform", `translate(14,${(margin.top + plotBottom) / 2}) rotate(-90)`)
     .attr("text-anchor", "middle")
-    .attr("fill", "#444")
+    .attr("fill", C.axis)
     .style("font-family", CHART_FONT)
     .style("font-size", "13px")
-    .text("Enjoyment (1–5) →");
+    .text(t("chart.yAxis"));
 
   // Space that place names must not cover (filled in as things are drawn)
   const taken = [boxOf(ruleLabel.node())];
@@ -136,10 +152,10 @@ function drawChart(allPlaces, visible) {
       .attr("x", (margin.left + plotRight) / 2)
       .attr("y", (margin.top + plotBottom) / 2)
       .attr("text-anchor", "middle")
-      .attr("fill", "#888")
+      .attr("fill", C.empty)
       .style("font-family", CHART_FONT)
       .style("font-size", "14px")
-      .text(allPlaces.length === 0 ? "No places yet — add one to see the chart" : "No places match the filters");
+      .text(allPlaces.length === 0 ? t("chart.emptyNoPlaces") : t("chart.emptyNoMatch"));
     return;
   }
 
@@ -162,7 +178,7 @@ function drawChart(allPlaces, visible) {
     .attr("cy", d => y(d.enjoyment))
     .attr("r", d => (d.id === selectedId ? DOT_RADIUS + 2 : DOT_RADIUS))
     .attr("fill", d => colorOf(d)) // main.js
-    .attr("stroke", d => (d.id === selectedId ? "#111" : "#fff"))
+    .attr("stroke", d => (d.id === selectedId ? C.strong : C.surface))
     .attr("stroke-width", d => (d.id === selectedId ? 3 : 1.5))
     .attr("fill-opacity", 0.92)
     .on("mouseenter", (event, d) => {
@@ -177,7 +193,7 @@ function drawChart(allPlaces, visible) {
     })
     .on("click", (event, d) => selectPlace(d.id, "chart")); // main.js
 
-  drawLabels(svg, shown, dotX, y, { left: margin.left, right: width, top: 0, bottom: plotBottom }, taken);
+  drawLabels(svg, shown, dotX, y, { left: margin.left, right: width, top: 0, bottom: plotBottom }, taken, C);
 }
 
 // Horizontal position of each dot. Within each enjoyment row, dots that would overlap are put
@@ -237,10 +253,10 @@ function drawCheapMarks(svg, x, axisY, taken) {
     layer.append("path")
       .attr("d", `M${cx - 5},${tip - 8}L${cx + 5},${tip - 8}L${cx},${tip}Z`)
       .attr("fill", categoryColor(category)) // main.js
-      .attr("stroke", "#ffffff")
+      .attr("stroke", chartColors().surface)
       .attr("stroke-width", 1)
       .append("title")
-      .text(`${category}: cheap means up to ${formatCost(limit)}`);
+      .text(t("chart.cheapMark", { category, price: formatCost(limit) }));
     taken.push({ x: cx - 5, y: tip - 8, width: 10, height: 8 });
   }
 }
@@ -249,7 +265,7 @@ function drawCheapMarks(svg, x, axisY, taken) {
 // whichever fits first without covering another name, a dot or a triangle. Names that don't fit are skipped.
 // Names above or below start (or end) right at their dot, so it's clear which dot they belong to.
 // `dotX(d)` is a dot's horizontal position (from spreadDots), `y` the enjoyment scale.
-function drawLabels(svg, places, dotX, y, area, taken) {
+function drawLabels(svg, places, dotX, y, area, taken, C) {
   const layer = svg.append("g").attr("class", "labels");
   const gap = DOT_RADIUS + 4;
   const spots = [
@@ -273,9 +289,9 @@ function drawLabels(svg, places, dotX, y, area, taken) {
     const selected = d.id === state.selectedId;
     const label = layer.append("text")
       .attr("dominant-baseline", "middle")
-      .attr("fill", selected ? "#111" : "#333")
+      .attr("fill", selected ? C.strong : C.label)
       .attr("font-weight", selected ? 700 : 400)
-      .attr("stroke", "#fff")
+      .attr("stroke", C.surface)
       .attr("stroke-width", 3)
       .attr("stroke-linejoin", "round")
       .style("font-family", CHART_FONT)

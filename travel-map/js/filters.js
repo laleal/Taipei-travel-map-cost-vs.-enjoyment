@@ -3,11 +3,12 @@
 // syncControls() does the opposite: it makes every control show what's in `state`.
 
 // One-click views. Each starts from "no filters" and then changes something.
+// Labels are functions so they follow the language button.
 const QUICK_VIEWS = [
-  { key: "all", label: "All places", apply: () => {} },
-  { key: "free", label: "Free only", apply: f => { f.maxPrice = 0; } },
-  { key: "great", label: verdictInfo("great").label, apply: f => { f.verdicts = new Set(["great"]); } },
-  { key: "enjoyable", label: "Most enjoyable", apply: f => { f.verdicts = new Set(["great", "splurge"]); } }
+  { key: "all", label: () => t("quick.all"), apply: () => {} },
+  { key: "free", label: () => t("quick.free"), apply: f => { f.maxPrice = 0; } },
+  { key: "great", label: () => verdictLabel(verdictInfo("great")), apply: f => { f.verdicts = new Set(["great"]); } },
+  { key: "enjoyable", label: () => t("quick.enjoyable"), apply: f => { f.verdicts = new Set(["great", "splurge"]); } }
 ];
 
 function buildFilters() {
@@ -23,7 +24,7 @@ function buildFilters() {
     .join("button")
     .attr("type", "button")
     .attr("class", "chip")
-    .text(view => view.label)
+    .text(view => view.label())
     .on("click", (event, view) => {
       Object.assign(state, defaultFilters()); // main.js
       view.apply(state);
@@ -53,8 +54,8 @@ function buildFilters() {
     });
   verdictRows.append("span").attr("class", "swatch").style("background", v => v.color);
   const verdictText = verdictRows.append("span").attr("class", "check-text");
-  verdictText.append("span").text(v => v.label);
-  verdictText.append("small").text(v => v.hint);
+  verdictText.append("span").text(v => verdictLabel(v));
+  verdictText.append("small").text(v => verdictHint(v));
   verdictRows.append("span").attr("class", "n");
 
   // Category checkboxes
@@ -171,7 +172,7 @@ function syncControls(counts) {
 
   // How many places get each verdict with the current rules (and filters)
   d3.select("#verdict-summary").html(CONFIG.verdicts
-    .map(v => `<span class="badge" style="--c:${v.color}">${escapeHtml(v.label)}: ${counts.verdict[v.key] || 0}</span>`)
+    .map(v => `<span class="badge" style="--c:${v.color}">${escapeHtml(t("rules.summaryItem", { verdict: verdictLabel(v), count: counts.verdict[v.key] || 0 }))}</span>`)
     .join(""));
 
   d3.selectAll("#cheap-limits .cheap-row").each(function (category) {

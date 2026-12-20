@@ -2,6 +2,7 @@
 
 let editingId = null;
 let pickMap = null;
+let pickBasemap = null;
 let pickMarker = null;
 let lastGeocodeAt = 0;
 
@@ -24,12 +25,35 @@ function fillCategoryOptions() {
   }
 }
 
+// Show or hide the optional address search and refresh its notices in the current language
+function refreshGeocodeNotices() {
+  const on = Boolean(CONFIG.geocode?.enabled);
+  document.getElementById("geocode-field").hidden = !on;
+  document.getElementById("geocode-notice").hidden = !on;
+  document.getElementById("welcome-geocode-note").hidden = !on;
+  if (on) {
+    const notice = t("geocode.notice");
+    document.getElementById("geocode-notice").textContent = notice;
+    document.getElementById("welcome-geocode-note").textContent = notice;
+  }
+}
+
+// Refresh the parts of the place dialog that change between Add and Edit / between languages
+function refreshPlaceDialogLabels() {
+  const editing = editingId != null;
+  document.getElementById("place-dialog-title").textContent = t(editing ? "editor.titleEdit" : "editor.titleAdd");
+  document.getElementById("place-save").textContent = t(editing ? "editor.saveChanges" : "editor.addPlace");
+  const linkMessage = document.getElementById("place-link-message");
+  if (!linkMessage.dataset.custom) linkMessage.textContent = t("editor.linkHint");
+}
+
 // ---------- The small map inside the dialog ----------
 
 function ensurePickMap() {
   if (pickMap || typeof L === "undefined") return;
-  pickMap = L.map("pick-map", { scrollWheelZoom: false, zoomControl: true }).setView(CONFIG.mapCenter, 13);
-  L.tileLayer(CONFIG.tileUrl, { attribution: CONFIG.tileAttribution, maxZoom: 19 }).addTo(pickMap);
+  pickMap = L.map("pick-map", { scrollWheelZoom: false, zoomControl: false }).setView(CONFIG.mapCenter, 13);
+  makeZoomControl(pickMap); // map.js (translated labels)
+  pickBasemap = addBasemap(pickMap); // map.js (vector tiles, raster fallback)
   pickMap.on("click", event => setPickLocation(event.latlng.lat, event.latlng.lng));
 }
 
@@ -64,14 +88,14 @@ function syncPickFromInputs() {
 function openPlaceDialog(id = null) {
   editingId = id;
   const place = id == null ? null : allPlaces.find(d => d.id === id);
+  const linkMessage = document.getElementById("place-link-message");
+  delete linkMessage.dataset.custom;
 
-  document.getElementById("place-dialog-title").textContent = place ? "Edit place" : "Add a place";
-  document.getElementById("place-save").textContent = place ? "Save changes" : "Add place";
+  refreshPlaceDialogLabels();
   document.getElementById("place-delete").hidden = !place;
   document.getElementById("place-error").hidden = true;
   document.getElementById("place-search-message").textContent = "";
-  const msg = "We'll pull the latitude and longitude from the link. Short maps.app.goo.gl links don't include them — use the map or search for those.";
-  document.getElementById("place-link-message").textContent = msg;
+  linkMessage.textContent = t("editor.linkHint");
 
   fillCategoryOptions();
   document.getElementById("place-name").value = place ? place.name : "";
@@ -125,13 +149,13 @@ function readPlaceForm() {
 }
 
 function validatePlace(data) {
-  if (!data.name) return "Please enter a name.";
-  if (!data.category) return "Please enter a category.";
-  if (!Number.isFinite(data.cost_twd) || data.cost_twd < 0) return "Please enter a cost of 0 or more (use 0 for free).";
-  if (!Number.isFinite(data.enjoyment) || data.enjoyment < 1 || data.enjoyment > 5) return "Enjoyment must be between 1 and 5.";
-  if (!Number.isFinite(data.lat) || Math.abs(data.lat) > 90) return "Please set a latitude between -90 and 90 (click the small map to pick one).";
-  if (!Number.isFinite(data.lon) || Math.abs(data.lon) > 180) return "Please set a longitude between -180 and 180 (click the small map to pick one).";
-  if (data.maps_url && !/^https:\/\//i.test(data.maps_url)) return "The Google Maps link should start with https://.";
+  if (!data.name) return t("editor.errorName");
+  if (!data.category) return t("editor.errorCategory");
+  if (!Number.isFinite(data.cost_twd) || data.cost_twd < 0) return t("editor.errorCost");
+  if (!Number.isFinite(data.enjoyment) || data.enjoyment < 1 || data.enjoyment > 5) return t("editor.errorEnjoyment");
+  if (!Number.isFinite(data.lat) || Math.abs(data.lat) > 90) return t("editor.errorLat");
+  if (!Number.isFinite(data.lon) || Math.abs(data.lon) > 180) return t("editor.errorLon");
+  if (data.maps_url && !/^https:\/\//i.test(data.maps_url)) return t("editor.errorMapsUrl");
   return "";
 }
 
@@ -160,13 +184,15 @@ function useMapsLink() {
   const message = document.getElementById("place-link-message");
   const coords = parseLatLon(value);
   if (!coords) {
-    message.textContent = "Couldn't find coordinates in that link. Try clicking the map instead.";
+    message.dataset.custom = "1";
+    message.textContent = t("editor.linkNoCoords");
     return;
   }
   setPickLocation(coords.lat, coords.lon, { moveMap: true });
   const mapsUrl = document.getElementById("place-maps-url");
   if (!mapsUrl.value.trim() && /^https:\/\//i.test(value)) mapsUrl.value = value;
-  message.textContent = "Location set from the link.";
+  message.dataset.custom = "1";
+  message.textContent = t("editor.linkSet");
 }
 
 // ---------- Address search (optional; set CONFIG.geocode.enabled = false to remove) ----------
@@ -176,33 +202,33 @@ async function searchAddress() {
   const query = document.getElementById("place-search").value.trim();
   const message = document.getElementById("place-search-message");
   if (!query) {
-    message.textContent = "Type an address or place name first.";
+    message.textContent = t("editor.searchEmpty");
     return;
   }
 
   const wait = (CONFIG.geocode.minIntervalMs || 1000) - (Date.now() - lastGeocodeAt);
   if (wait > 0) {
-    message.textContent = `Please wait ${Math.ceil(wait / 1000)} second(s) before searching again.`;
+    message.textContent = t("editor.searchWait", { seconds: Math.ceil(wait / 1000) });
     return;
   }
 
   lastGeocodeAt = Date.now();
   const button = document.getElementById("place-search-button");
   button.disabled = true;
-  message.textContent = "Searching…";
+  message.textContent = t("editor.searching");
   try {
     const url = `${CONFIG.geocode.url}?format=jsonv2&limit=1&q=${encodeURIComponent(query)}`;
     const response = await fetch(url, { headers: { Accept: "application/json" } });
-    if (!response.ok) throw new Error(`Search failed (${response.status}).`);
+    if (!response.ok) throw new Error(t("editor.searchFailed", { status: response.status }));
     const results = await response.json();
-    if (!results.length) throw new Error("No match found. Try a more specific address.");
+    if (!results.length) throw new Error(t("editor.searchNone"));
     const lat = Number(results[0].lat);
     const lon = Number(results[0].lon);
-    if (!Number.isFinite(lat) || !Number.isFinite(lon)) throw new Error("The search result had no coordinates.");
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) throw new Error(t("editor.searchNoCoords"));
     setPickLocation(lat, lon, { moveMap: true });
-    message.textContent = `Found: ${results[0].display_name}`;
+    message.textContent = t("editor.searchFound", { name: results[0].display_name });
   } catch (error) {
-    message.textContent = `${error.message} You can still enter coordinates or click the map.`;
+    message.textContent = t("editor.searchErrorSuffix", { message: error.message });
   } finally {
     button.disabled = false;
   }
@@ -222,18 +248,13 @@ document.getElementById("place-link").addEventListener("keydown", event => {
   }
 });
 
-if (CONFIG.geocode?.enabled) {
-  document.getElementById("geocode-notice").textContent = CONFIG.geocode.notice || "";
-  document.getElementById("place-search-button").addEventListener("click", searchAddress);
-  document.getElementById("place-search").addEventListener("keydown", event => {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      searchAddress();
-    }
-  });
-} else {
-  document.getElementById("geocode-field").hidden = true;
-}
+document.getElementById("place-search-button").addEventListener("click", searchAddress);
+document.getElementById("place-search").addEventListener("keydown", event => {
+  if (event.key === "Enter") {
+    event.preventDefault();
+    searchAddress();
+  }
+});
 
 placeForm.addEventListener("submit", event => {
   event.preventDefault();

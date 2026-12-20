@@ -11,7 +11,7 @@ function escapeHtml(value) {
 
 // Dates in messages and downloaded file names
 function formatDate(date = new Date()) {
-  return date.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+  return date.toLocaleDateString(I18N.locale(), { year: "numeric", month: "short", day: "numeric" });
 }
 
 function todayStamp(date = new Date()) {
@@ -32,7 +32,7 @@ function debounce(fn, wait) {
 }
 
 function formatCost(cost) {
-  return cost === 0 ? "Free" : `NT$${d3.format(",")(cost)}`;
+  return cost === 0 ? t("common.free") : `NT$${d3.format(",")(cost)}`;
 }
 
 // "4/5", or "4.5/5" for half points
@@ -52,49 +52,92 @@ function verdictInfo(key) {
   return CONFIG.verdicts.find(v => v.key === key);
 }
 
+// The text in config.js is the fallback; translations live in js/locales/*.js
+function verdictLabel(v) {
+  return t(`verdict.${v.key}.label`, null, v.label);
+}
+
+function verdictHint(v) {
+  return t(`verdict.${v.key}.hint`, null, v.hint);
+}
+
 function verdictBadge(key) {
   const v = verdictInfo(key);
-  return `<span class="badge" style="--c:${v.color}" title="${escapeHtml(v.hint)}">${escapeHtml(v.label)}</span>`;
+  return `<span class="badge" style="--c:${v.color}" title="${escapeHtml(verdictHint(v))}">${escapeHtml(verdictLabel(v))}</span>`;
 }
 
 // ---------- The place symbol ----------
+// Size = price (bigger is pricier, up to a modest maximum)
+// Green halo = cheaper places; faded = expensive places (limits follow cheapLimitDefault)
+// Fill = enjoyment, like a glass: 5/5 is full, 2/5 is filled up to 40%.
 
-// Symbol size: bigger = more expensive. main.js sets the price range once the data has loaded.
-let radiusForPrice = d3.scaleSqrt().domain([0, 1]).range([7, 20]).clamp(true);
+let radiusForPrice = d3.scaleSqrt().domain([0, 1]).range([7, 17]).clamp(true);
 
 function setPriceRange(maxPrice) {
-  radiusForPrice = d3.scaleSqrt().domain([0, Math.max(maxPrice, 1)]).range([7, 20]).clamp(true);
+  radiusForPrice = d3.scaleSqrt().domain([0, Math.max(maxPrice, 1)]).range([7, 17]).clamp(true);
 }
 
-// A circle filled up to the place's enjoyment, like a glass: 5/5 is full, 2/5 is filled up to 40%.
-// Used on the map, in the list and in the legends.
-function symbolSvg(enjoyment, color, radius, selected = false) {
+function roundedPrice(value) {
+  return value >= 10 ? Math.round(value / 10) * 10 : Math.round(value);
+}
+
+// Demo data (max NT$600): halo up to NT$200, faded over NT$400.
+// Small data sets scale these limits down so the cues stay useful.
+function haloPriceLimit() {
+  return maxPriceAll > 0
+    ? Math.min(CONFIG.cheapLimitDefault, roundedPrice(maxPriceAll * 0.5))
+    : CONFIG.cheapLimitDefault;
+}
+
+function fadePriceLimit() {
+  return maxPriceAll > 0
+    ? Math.min(CONFIG.cheapLimitDefault * 2, roundedPrice(maxPriceAll * 0.8))
+    : CONFIG.cheapLimitDefault * 2;
+}
+
+// Used on the map, in the list and in the legends. Pass the place's cost to get the halo / fade cues.
+function symbolSvg(enjoyment, color, radius, selected = false, cost = null) {
   const round = value => Math.round(value * 100) / 100;
-  const pad = selected ? 5 : 2;
+  const halo = cost != null && cost <= haloPriceLimit();
+  const faded = cost != null && cost > fadePriceLimit();
+  const pad = halo ? 7 : (selected ? 5 : 2);
   const size = round(2 * (radius + pad));
   const c = size / 2;
   const level = Math.max(0, Math.min(1, enjoyment / 5));
+  const dark = Theme.current === "dark";
+  const surface = dark ? "#1b222a" : "#ffffff";
+  const strong = Theme.strongInk();
 
   let fill = "";
   if (level >= 0.999) {
     fill = `<circle cx="${c}" cy="${c}" r="${round(radius)}" fill="${color}"/>`;
   } else if (level > 0) {
     // The "liquid" is the part of the circle below a horizontal line
-    const surface = c + radius - 2 * radius * level;
-    const halfWidth = Math.sqrt(Math.max(0, radius ** 2 - (surface - c) ** 2));
+    const surfaceY = c + radius - 2 * radius * level;
+    const halfWidth = Math.sqrt(Math.max(0, radius ** 2 - (surfaceY - c) ** 2));
     const largeArc = level > 0.5 ? 1 : 0;
-    fill = `<path d="M${round(c - halfWidth)} ${round(surface)} ` +
-           `A${round(radius)} ${round(radius)} 0 ${largeArc} 0 ${round(c + halfWidth)} ${round(surface)} Z" fill="${color}"/>`;
+    fill = `<path d="M${round(c - halfWidth)} ${round(surfaceY)} ` +
+           `A${round(radius)} ${round(radius)} 0 ${largeArc} 0 ${round(c + halfWidth)} ${round(surfaceY)} Z" fill="${color}"/>`;
   }
 
+  // A soft green glow behind cheap places
+  const glow = halo
+    ? `<circle cx="${c}" cy="${c}" r="${round(radius + 5)}" fill="#22c55e" fill-opacity="0.11"/>` +
+      `<circle cx="${c}" cy="${c}" r="${round(radius + 3)}" fill="#22c55e" fill-opacity="0.14"/>` +
+      `<circle cx="${c}" cy="${c}" r="${round(radius + 1.8)}" fill="none" stroke="#16a34a" stroke-opacity="0.45" stroke-width="1.8"/>`
+    : "";
+
   const ring = selected
-    ? `<circle cx="${c}" cy="${c}" r="${round(radius + 3)}" fill="none" stroke="#111" stroke-width="2"/>`
+    ? `<circle cx="${c}" cy="${c}" r="${round(radius + 3.5)}" fill="none" stroke="${strong}" stroke-width="2"/>`
     : "";
 
   return `<svg class="symbol" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true">` +
-    `<circle cx="${c}" cy="${c}" r="${round(radius)}" fill="#fff" fill-opacity="0.92"/>` +
-    fill +
-    `<circle cx="${c}" cy="${c}" r="${round(radius)}" fill="none" stroke="${color}" stroke-width="2"/>` +
+    `<g opacity="${faded ? (selected ? 0.62 : 0.42) : 1}">` +
+      glow +
+      `<circle cx="${c}" cy="${c}" r="${round(radius)}" fill="${surface}" fill-opacity="0.94"/>` +
+      fill +
+      `<circle cx="${c}" cy="${c}" r="${round(radius)}" fill="none" stroke="${color}" stroke-width="2"/>` +
+    `</g>` +
     ring +
     `</svg>`;
 }
@@ -117,12 +160,12 @@ function directionsUrl(d) {
 }
 
 function linksHtml(d, { edit = false } = {}) {
-  const link = (url, text) => `<a href="${escapeHtml(url)}" target="_blank" rel="noopener">${text}</a>`;
+  const link = (url, key) => `<a href="${escapeHtml(url)}" target="_blank" rel="noopener">${escapeHtml(t(key))} ↗</a>`;
   return `<div class="place-links">` +
-    link(googleMapsUrl(d), "Google Maps ↗") +
-    link(streetViewUrl(d), "Street View ↗") +
-    link(directionsUrl(d), "Directions ↗") +
-    (edit ? `<button type="button" class="link-button" data-edit="${d.id}">Edit</button>` : "") +
+    link(googleMapsUrl(d), "links.google") +
+    link(streetViewUrl(d), "links.streetView") +
+    link(directionsUrl(d), "links.directions") +
+    (edit ? `<button type="button" class="link-button" data-edit="${d.id}">${escapeHtml(t("common.edit"))}</button>` : "") +
     `</div>`;
 }
 
@@ -132,14 +175,14 @@ function streetViewEmbedHtml(d) {
   const src = "https://www.google.com/maps/embed/v1/streetview" +
     `?key=${encodeURIComponent(CONFIG.googleEmbedKey)}&location=${d.lat},${d.lon}&fov=80`;
   return `<iframe class="sv-embed" src="${escapeHtml(src)}" loading="lazy" allowfullscreen ` +
-    `referrerpolicy="strict-origin-when-cross-origin" title="Street View of ${escapeHtml(d.name)}"></iframe>`;
+    `referrerpolicy="strict-origin-when-cross-origin" title="${escapeHtml(t("popup.streetViewTitle", { name: d.name }))}"></iframe>`;
 }
 
 // ---------- A place's details: map popups (with links) and chart tooltips (without) ----------
 
 function describePlace(d, { links = true, streetView = false, edit = false } = {}) {
   return `<div class="place-card">` +
-    `<div class="pc-head">${symbolSvg(d.enjoyment, colorOf(d), 12)}` + // colorOf() is in main.js
+    `<div class="pc-head">${symbolSvg(d.enjoyment, colorOf(d), 12, false, d.cost_twd)}` + // colorOf() is in main.js
       `<div><strong>${escapeHtml(d.name)}</strong><div class="pc-sub">${escapeHtml(d.category)}</div></div>` +
     `</div>` +
     `<div class="pc-stats">` +

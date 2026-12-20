@@ -1,15 +1,100 @@
 :root {
+  color-scheme: light;
+
+  /* Colours: change these to re-theme the whole page */
   --ink: #1f2328;
   --muted: #5f6b76;
   --line: #e2e6ea;
   --panel: #f5f6f8;
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --hover-bg: #ffffff;
+  --control-border: #cfd5db;
   --accent: #2f6fdb;
+  --accent-hover: #255bb5;
+  --on-accent: #ffffff;
+  --contrast-ink: #ffffff;
+  --selected-bg: #eaf1fd;
+  --danger: #b42318;
+  --danger-border: #f5c2c0;
+  --danger-bg: #fdecea;
+  --warn-bg: #fff8e1;
+  --warn-border: #f3dc8f;
+  --notice-bg: #eef4ff;
+  --notice-border: #c9d9f7;
+  --toast-bg: #1f2328;
+  --toast-ink: #ffffff;
+  --shadow-toast: 0 6px 20px rgba(0, 0, 0, 0.2);
+  --shadow-dialog: 0 20px 60px rgba(0, 0, 0, 0.28);
+  --shadow-tooltip: 0 4px 14px rgba(0, 0, 0, 0.14);
+  --backdrop: rgba(15, 23, 42, 0.45);
+  --badge-bg-mix: white;
+  --badge-shift: black;
+  --stars: #e3a008;
+
+  /* Chart colours are repeated as inline attributes in chart.js so PNG export works */
+  --chart-surface: #ffffff;
+  --chart-grid: #e8eaed;
+  --chart-axis: #444444;
+  --chart-label: #333333;
+  --chart-strong: #111111;
+  --chart-empty: #888888;
+  --chart-threshold-text: #23784a;
+
+  /* Greys out the map background so the coloured symbols stand out. */
+  --map-filter: grayscale(100%) brightness(1.05) contrast(0.9);
+  --leaflet-bg: #e5e3df;
+
   --gutter: clamp(12px, 2.5vw, 28px);
   /* Height of the map and the list on big screens */
   --panel-h: clamp(460px, calc(100vh - 140px), 760px);
 }
 
+/* Dark mode: follows the device unless the visitor picks light or dark */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --ink: #e6edf3;
+  --muted: #9aa8b6;
+  --line: #2b3440;
+  --panel: #171d24;
+  --bg: #101418;
+  --surface: #1b222a;
+  --hover-bg: #222b35;
+  --control-border: #3b4756;
+  --accent: #6ea8ff;
+  --accent-hover: #8ab9ff;
+  --on-accent: #0b1220;
+  --contrast-ink: #0f1419;
+  --selected-bg: #1c2f4a;
+  --danger: #ff8f85;
+  --danger-border: #6b3430;
+  --danger-bg: #3a1e1d;
+  --warn-bg: #332b15;
+  --warn-border: #6b5722;
+  --notice-bg: #16253b;
+  --notice-border: #2d4a72;
+  --toast-bg: #e6edf3;
+  --toast-ink: #101418;
+  --shadow-toast: 0 6px 20px rgba(0, 0, 0, 0.5);
+  --shadow-dialog: 0 24px 70px rgba(0, 0, 0, 0.6);
+  --shadow-tooltip: 0 4px 16px rgba(0, 0, 0, 0.5);
+  --backdrop: rgba(0, 0, 0, 0.62);
+  --badge-bg-mix: #1b222a;
+  --badge-shift: white;
+  --stars: #f5b82e;
+  --chart-surface: #101418;
+  --chart-grid: #2b3440;
+  --chart-axis: #aebccb;
+  --chart-label: #d7e0ea;
+  --chart-strong: #ffffff;
+  --chart-empty: #8796a5;
+  --chart-threshold-text: #6ed6a3;
+  --map-filter: grayscale(100%) invert(92%) hue-rotate(180deg) brightness(0.92) contrast(0.92);
+  --leaflet-bg: #1a2027;
+}
+
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 
 body {
   margin: 0;
@@ -17,7 +102,7 @@ body {
   font-size: 16px;
   line-height: 1.45;
   color: var(--ink);
-  background: white;
+  background: var(--bg);
   accent-color: var(--accent);
 }
 
@@ -41,14 +126,14 @@ h3 { margin: 0; }
 .subtitle { margin: 0; color: var(--muted); max-width: 72ch; }
 .note { color: var(--muted); font-size: 0.88rem; }
 
-button, select, input { font: inherit; }
+button, select, input, textarea { font: inherit; }
 
 button {
   font-size: 0.9rem;
   padding: 7px 12px;
-  border: 1px solid #cfd5db;
+  border: 1px solid var(--control-border);
   border-radius: 8px;
-  background: white;
+  background: var(--surface);
   color: var(--ink);
   cursor: pointer;
 }
@@ -65,6 +150,8 @@ button:hover { background: var(--panel); }
 
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
+::placeholder { color: var(--muted); opacity: 0.85; }
+
 .swatch {
   display: inline-block;
   width: 11px;
@@ -80,8 +167,8 @@ button:hover { background: var(--panel); }
   padding: 10px 14px;
   border-radius: 8px;
 }
-.message.error { background: #fdecea; border: 1px solid #f5c2c0; }
-.message.warning { background: #fff8e1; border: 1px solid #f3dc8f; }
+.message.error { background: var(--danger-bg); border: 1px solid var(--danger-border); }
+.message.warning { background: var(--warn-bg); border: 1px solid var(--warn-border); }
 
 /* ---------- Layout: filters | map | list ---------- */
 
@@ -151,16 +238,18 @@ button:hover { background: var(--panel); }
   padding: 5px 11px;
   font-size: 0.85rem;
 }
-.chip[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: white; }
+.chip[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--contrast-ink); }
 
 #search {
   width: 100%;
   padding: 8px 10px;
-  border: 1px solid #cfd5db;
+  border: 1px solid var(--control-border);
   border-radius: 8px;
-  background: white;
+  background: var(--surface);
+  color: var(--ink);
   font-size: 16px;
 }
+.search-hint { margin: 5px 0 0; font-size: 0.78rem; line-height: 1.35; }
 
 .checks { display: grid; gap: 2px; }
 .check {
@@ -172,7 +261,7 @@ button:hover { background: var(--panel); }
   cursor: pointer;
   font-size: 0.92rem;
 }
-.check:hover { background: white; }
+.check:hover { background: var(--hover-bg); }
 .check input { margin: 0; width: 16px; height: 16px; flex: none; }
 .check-text { display: flex; flex-direction: column; line-height: 1.25; }
 .check-text small { color: var(--muted); font-size: 0.76rem; }
@@ -250,13 +339,13 @@ input[type="range"] { width: 100%; margin: 2px 0; }
 
 .segmented {
   display: inline-flex;
-  border: 1px solid #cfd5db;
+  border: 1px solid var(--control-border);
   border-radius: 8px;
   overflow: hidden;
 }
 .segmented button { border: 0; border-radius: 0; }
-.segmented button + button { border-left: 1px solid #cfd5db; }
-.segmented button[aria-pressed="true"] { background: var(--ink); color: white; }
+.segmented button + button { border-left: 1px solid var(--control-border); }
+.segmented button[aria-pressed="true"] { background: var(--ink); color: var(--contrast-ink); }
 
 /* ---------- Map ---------- */
 
@@ -265,11 +354,31 @@ input[type="range"] { width: 100%; margin: 2px 0; }
   min-height: 300px;
   border-radius: 12px;
 }
-.leaflet-container { font-family: inherit; }
+.leaflet-container { font-family: inherit; background: var(--leaflet-bg); }
+.map-area .leaflet-container { border-radius: 12px; }
 
 /* Greys out the map background so the coloured symbols stand out.
    Delete this rule if you prefer the normal colourful map. */
-.leaflet-tile-pane { filter: grayscale(100%) brightness(1.05) contrast(0.9); }
+.leaflet-tile-pane { filter: var(--map-filter); }
+
+/* MapLibre GL layer inside Leaflet */
+.leaflet-gl-layer { position: absolute; left: 0; top: 0; }
+.leaflet-gl-layer .maplibregl-canvas { outline: none; }
+
+/* Leaflet controls and popups follow light / dark mode */
+.leaflet-bar { border: 1px solid var(--control-border); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18); }
+.leaflet-bar a,
+.leaflet-bar a:hover { background: var(--surface); color: var(--ink); border-bottom-color: var(--line); }
+.leaflet-bar a:hover { background: var(--panel); }
+.leaflet-bar a.leaflet-disabled { background: var(--panel); color: var(--muted); }
+.leaflet-popup-content-wrapper,
+.leaflet-popup-tip { background: var(--surface); color: var(--ink); }
+.leaflet-container a.leaflet-popup-close-button { color: var(--muted); }
+.leaflet-control-attribution {
+  background: color-mix(in srgb, var(--surface) 86%, transparent) !important;
+  color: var(--muted);
+}
+.leaflet-control-attribution a { color: var(--accent); }
 
 /* Place symbols on the map */
 .place-marker { background: none; border: 0; }
@@ -279,7 +388,13 @@ input[type="range"] { width: 100%; margin: 2px 0; }
 .place-marker:focus { outline: none; }
 .place-marker:focus-visible svg { outline: 2px solid var(--accent); border-radius: 50%; }
 
-.leaflet-tooltip.place-tip { font-weight: 600; }
+.leaflet-tooltip.place-tip {
+  background: var(--surface);
+  color: var(--ink);
+  border-color: var(--control-border);
+  font-weight: 600;
+}
+.leaflet-tooltip-top.place-tip::before { border-top-color: var(--control-border); }
 
 .leaflet-popup-content { margin: 12px 14px; font-size: 0.9rem; line-height: 1.4; }
 
@@ -308,7 +423,7 @@ input[type="range"] { width: 100%; margin: 2px 0; }
 .pc-note { margin: 6px 0 0; }
 .sv-embed { display: block; width: 100%; height: 150px; margin-top: 8px; border: 0; border-radius: 8px; }
 
-.stars { color: #e3a008; letter-spacing: 1px; white-space: nowrap; }
+.stars { color: var(--stars); letter-spacing: 1px; white-space: nowrap; }
 
 .badge {
   display: inline-block;
@@ -317,9 +432,9 @@ input[type="range"] { width: 100%; margin: 2px 0; }
   font-size: 0.76rem;
   font-weight: 650;
   white-space: nowrap;
-  background: #eee;
-  background: color-mix(in srgb, var(--c) 16%, white);
-  color: color-mix(in srgb, var(--c) 72%, black);
+  background: var(--panel);
+  background: color-mix(in srgb, var(--c) 16%, var(--badge-bg-mix));
+  color: color-mix(in srgb, var(--c) 72%, var(--badge-shift));
 }
 
 .place-links { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; font-size: 0.85rem; }
@@ -340,7 +455,7 @@ input[type="range"] { width: 100%; margin: 2px 0; }
 
 .place {
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr);
+  grid-template-columns: 44px minmax(0, 1fr);
   gap: 10px;
   padding: 10px 8px;
   border-bottom: 1px solid var(--line);
@@ -348,7 +463,7 @@ input[type="range"] { width: 100%; margin: 2px 0; }
 }
 .place:hover,
 .place.is-hover { background: var(--panel); }
-.place.is-selected { background: #eaf1fd; box-shadow: inset 3px 0 0 var(--accent); }
+.place.is-selected { background: var(--selected-bg); box-shadow: inset 3px 0 0 var(--accent); }
 
 .place-symbol { display: flex; align-items: flex-start; justify-content: center; padding-top: 2px; }
 .place-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
@@ -371,9 +486,9 @@ input[type="range"] { width: 100%; margin: 2px 0; }
 .sort { display: flex; align-items: center; gap: 6px; font-size: 0.88rem; color: var(--muted); }
 .sort select {
   padding: 5px 8px;
-  border: 1px solid #cfd5db;
+  border: 1px solid var(--control-border);
   border-radius: 8px;
-  background: white;
+  background: var(--surface);
   color: var(--ink);
   font-size: 0.88rem;
 }
@@ -395,35 +510,35 @@ input[type="range"] { width: 100%; margin: 2px 0; }
 
 #chart svg { display: block; }
 #chart text { font-family: inherit; font-size: 12px; }
-#chart .grid line { stroke: #e8eaed; }
-#chart .axis-title { fill: #444; font-size: 13px; }
+#chart .grid line { stroke: var(--chart-grid); }
+#chart .axis-title { fill: var(--chart-axis); font-size: 13px; }
 
 #chart .threshold rect { fill: #2a9d5c; fill-opacity: 0.06; }
 #chart .threshold line { stroke: #2a9d5c; stroke-width: 1.5; stroke-dasharray: 6 4; }
-#chart .threshold text { fill: #23784a; font-weight: 600; }
+#chart .threshold text { fill: var(--chart-threshold-text); font-weight: 600; }
 
-#chart .cheap-marks path { stroke: white; stroke-width: 1; }
+#chart .cheap-marks path { stroke: var(--chart-surface); stroke-width: 1; }
 
 #chart .dots circle {
-  stroke: white;
+  stroke: var(--chart-surface);
   stroke-width: 1.5;
   fill-opacity: 0.92;
   cursor: pointer;
 }
-#chart .dots circle.is-hover { stroke: #111; stroke-width: 2; }
-#chart .dots circle.is-selected { stroke: #111; stroke-width: 3; }
+#chart .dots circle.is-hover { stroke: var(--chart-strong); stroke-width: 2; }
+#chart .dots circle.is-selected { stroke: var(--chart-strong); stroke-width: 3; }
 
-/* Place names: a white outline keeps them readable over grid lines */
+/* Place names: an outline keeps them readable over grid lines */
 #chart .labels text {
-  fill: #333;
+  fill: var(--chart-label);
   paint-order: stroke;
-  stroke: white;
+  stroke: var(--chart-surface);
   stroke-width: 3px;
   stroke-linejoin: round;
   pointer-events: none;
 }
-#chart .labels text.is-selected { font-weight: 700; fill: #111; }
-#chart .empty { fill: #888; font-size: 14px; }
+#chart .labels text.is-selected { font-weight: 700; fill: var(--chart-strong); }
+#chart .empty { fill: var(--chart-empty); font-size: 14px; }
 
 /* ---------- Tooltip (used by the chart) ---------- */
 
@@ -434,13 +549,13 @@ input[type="range"] { width: 100%; margin: 2px 0; }
   z-index: 1000;
   max-width: 280px;
   pointer-events: none;
-  background: white;
-  border: 1px solid #d5dae0;
+  background: var(--surface);
+  border: 1px solid var(--control-border);
   border-radius: 8px;
   padding: 8px 10px;
   font-size: 0.88rem;
   line-height: 1.4;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
+  box-shadow: var(--shadow-tooltip);
   opacity: 0;
 }
 
@@ -497,6 +612,25 @@ input[type="range"] { width: 100%; margin: 2px 0; }
   align-items: center;
   gap: 8px;
 }
+.language-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding-left: 8px;
+  border: 1px solid var(--control-border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.language-picker select {
+  padding: 7px 6px 7px 2px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+#theme-toggle { display: inline-flex; align-items: center; gap: 5px; }
 .data-status {
   margin-left: auto;
   color: var(--muted);
@@ -507,13 +641,13 @@ input[type="range"] { width: 100%; margin: 2px 0; }
 button.primary {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   font-weight: 650;
 }
-button.primary:hover { background: #255bb5; }
+button.primary:hover { background: var(--accent-hover); }
 button:disabled { opacity: 0.5; cursor: not-allowed; }
-button.danger { color: #b42318; border-color: #f5c2c0; }
-button.danger:hover { background: #fdecea; }
+button.danger { color: var(--danger); border-color: var(--danger-border); }
+button.danger:hover { background: var(--danger-bg); }
 
 /* ---------- Notice bar ---------- */
 
@@ -521,9 +655,9 @@ button.danger:hover { background: #fdecea; }
   width: min(1440px, 100% - 2 * var(--gutter));
   margin: 0 auto 12px;
   padding: 10px 14px;
-  border: 1px solid #c9d9f7;
+  border: 1px solid var(--notice-border);
   border-radius: 8px;
-  background: #eef4ff;
+  background: var(--notice-bg);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -542,10 +676,10 @@ button.danger:hover { background: #fdecea; }
   max-width: min(90vw, 520px);
   padding: 10px 16px;
   border-radius: 8px;
-  background: #1f2328;
-  color: #fff;
+  background: var(--toast-bg);
+  color: var(--toast-ink);
   font-size: 0.9rem;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
+  box-shadow: var(--shadow-toast);
   opacity: 0;
   pointer-events: none;
   transform: translateX(-50%) translateY(10px);
@@ -561,10 +695,11 @@ dialog.dialog {
   padding: 0;
   border: 0;
   border-radius: 14px;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.28);
+  background: var(--surface);
+  box-shadow: var(--shadow-dialog);
   color: var(--ink);
 }
-dialog.dialog::backdrop { background: rgba(15, 23, 42, 0.45); }
+dialog.dialog::backdrop { background: var(--backdrop); }
 .dialog-card { display: flex; flex-direction: column; max-height: inherit; }
 .dialog-head {
   display: flex;
@@ -599,13 +734,32 @@ dialog.dialog::backdrop { background: rgba(15, 23, 42, 0.45); }
 .callout {
   margin: 12px 0;
   padding: 10px 12px;
-  border: 1px solid #f3dc8f;
+  border: 1px solid var(--warn-border);
   border-radius: 8px;
-  background: #fff8e1;
+  background: var(--warn-bg);
 }
 .callout p { margin: 4px 0 0; }
 .welcome-list { margin: 8px 0; padding-left: 20px; }
 .welcome-list li { margin: 4px 0; }
+
+/* First-run choice */
+.start-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 12px 0 4px;
+}
+.start-option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 12px 14px;
+  text-align: left;
+  white-space: normal;
+}
+.start-option strong { font-size: 0.98rem; }
+.start-option span { font-size: 0.84rem; line-height: 1.35; opacity: 0.88; font-weight: 400; }
 
 /* ---------- Add / edit form ---------- */
 
@@ -623,13 +777,13 @@ dialog.dialog::backdrop { background: rgba(15, 23, 42, 0.45); }
 .field textarea {
   width: 100%;
   padding: 8px 10px;
-  border: 1px solid #cfd5db;
+  border: 1px solid var(--control-border);
   border-radius: 8px;
-  background: #fff;
+  background: var(--surface);
   color: var(--ink);
   font-size: 16px;
 }
-.field input[type="range"] { padding: 0; border: 0; }
+.field input[type="range"] { padding: 0; border: 0; background: none; }
 .field textarea { resize: vertical; }
 .field .hint { margin: 0; }
 .range-row { display: flex; align-items: center; gap: 8px; }
@@ -656,13 +810,13 @@ dialog.dialog::backdrop { background: rgba(15, 23, 42, 0.45); }
   gap: 6px;
   margin: 8px 0 14px;
   padding: 18px;
-  border: 2px dashed #cfd5db;
+  border: 2px dashed var(--control-border);
   border-radius: 10px;
   background: var(--panel);
   color: var(--muted);
   text-align: center;
 }
-.import-drop.dragover { border-color: var(--accent); background: #eef4ff; }
+.import-drop.dragover { border-color: var(--accent); background: var(--notice-bg); }
 .import-drop p { margin: 0; }
 .import-drop input[type="file"] { max-width: 100%; }
 .import-preview {
@@ -674,7 +828,7 @@ dialog.dialog::backdrop { background: rgba(15, 23, 42, 0.45); }
 }
 .import-preview p { margin: 0 0 4px; }
 .import-preview ul { margin: 6px 0 0; padding-left: 20px; }
-.import-preview .bad { color: #b42318; }
+.import-preview .bad { color: var(--danger); }
 
 /* ---------- Save & share ---------- */
 
@@ -691,12 +845,14 @@ dialog.dialog::backdrop { background: rgba(15, 23, 42, 0.45); }
   flex: 1;
   min-width: 0;
   padding: 8px 10px;
-  border: 1px solid #cfd5db;
+  border: 1px solid var(--control-border);
   border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
   font-size: 0.9rem;
 }
 .share-row button { white-space: nowrap; }
-.danger-zone { border-top-color: #f5c2c0; }
+.danger-zone { border-top-color: var(--danger-border); }
 
 /* ---------- Chart header and Top N ---------- */
 
@@ -719,9 +875,9 @@ dialog.dialog::backdrop { background: rgba(15, 23, 42, 0.45); }
 .top-n input {
   width: 76px;
   padding: 5px 8px;
-  border: 1px solid #cfd5db;
+  border: 1px solid var(--control-border);
   border-radius: 8px;
-  background: #fff;
+  background: var(--surface);
   color: var(--ink);
   font-size: 16px;
 }
@@ -771,4 +927,8 @@ dialog.dialog::backdrop { background: rgba(15, 23, 42, 0.45); }
   .pick-map { height: 180px; }
   dialog.dialog { width: calc(100% - 12px); max-height: 94vh; }
   .dialog-head, .dialog-body, .dialog-actions { padding-left: 14px; padding-right: 14px; }
+}
+
+@media (max-width: 520px) {
+  .start-options { grid-template-columns: 1fr; }
 }

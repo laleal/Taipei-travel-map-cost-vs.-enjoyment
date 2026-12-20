@@ -27,15 +27,16 @@ let listExpanded = false;
 function drawList(places) {
   if (allPlaces.length === 0) { // main.js
     listElement.innerHTML =
-      `<li class="empty">No places yet.<br>` +
-      `<button type="button" class="link-button" data-action="add">Add a place</button> or ` +
-      `<button type="button" class="link-button" data-action="import">import a file</button>.</li>`;
+      `<li class="empty">${escapeHtml(t("list.emptyNoPlaces"))}<br>` +
+      `<button type="button" class="link-button" data-action="add">${escapeHtml(t("common.addPlace"))}</button> ` +
+      `${escapeHtml(t("list.or"))} ` +
+      `<button type="button" class="link-button" data-action="import">${escapeHtml(t("list.importFile"))}</button></li>`;
     return;
   }
   if (places.length === 0) {
     listElement.innerHTML =
-      `<li class="empty">No places match these filters.<br>` +
-      `<button type="button" class="link-button" data-action="reset">Reset filters</button></li>`;
+      `<li class="empty">${escapeHtml(t("list.emptyNoMatch"))}<br>` +
+      `<button type="button" class="link-button" data-action="reset">${escapeHtml(t("filters.resetFilters"))}</button></li>`;
     return;
   }
 
@@ -44,14 +45,14 @@ function drawList(places) {
   listElement.classList.toggle("collapsed", !listExpanded);
   const moreButton = sorted.length > PHONE_LIST_LIMIT
     ? `<li class="more"><button type="button" data-action="${listExpanded ? "less" : "more"}">` +
-      `${listExpanded ? "Show fewer" : `Show all ${sorted.length} places`}</button></li>`
+      `${escapeHtml(listExpanded ? t("list.showFewer") : t("list.showAll", { count: sorted.length }))}</button></li>`
     : "";
 
   listElement.innerHTML = sorted.map(d => {
     const selected = d.id === state.selectedId;
     return `<li class="place${selected ? " is-selected" : ""}" data-id="${d.id}" tabindex="0"` +
       `${selected ? ' aria-current="true"' : ""}>` +
-      `<div class="place-symbol">${symbolSvg(d.enjoyment, colorOf(d), radiusForPrice(d.cost_twd) * 0.8)}</div>` +
+      `<div class="place-symbol">${symbolSvg(d.enjoyment, colorOf(d), radiusForPrice(d.cost_twd) * 0.8, false, d.cost_twd)}</div>` +
       `<div>` +
         `<div class="place-top"><span class="place-name">${escapeHtml(d.name)}</span>` +
           `<span class="place-price">${formatCost(d.cost_twd)}</span></div>` +
